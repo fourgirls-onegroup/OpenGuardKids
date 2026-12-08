@@ -1,0 +1,251 @@
+"""Đồng bộ Agent <-> Server: heartbeat 60s, chính sách có chữ ký, lệnh khẩn, sự kiện theo lô,
+yêu cầu của trẻ, và dữ liệu báo cáo cho Tray.
+
+'http' là đối tượng có .request(method, path, headers=, json=, params=) trả về response có
+.status_code và .json(): httpx.Client(base_url=...) hoặc TestClient của FastAPI đều dùng được.
+Mọi lỗi mạng chỉ làm sync_once() trả về online=False; agent vẫn đếm giờ và đệm sự kiện (M5).
+"""
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from datetime import timedelta
+import logging
+_log = logging.getLogger("ogk.agent")
+REFRESH_PATH = "/enroll/refresh"
+
+
+class SyncClient:
+    def __init__(self, core, http, tokens: dict, api, on_tokens=None, lock=None):
+        self.core, self.http, self.tokens, self.api = core, http, tokens, api
+        self.on_tokens = on_tokens or (lambda t: None)   # lưu token mới (DPAPI/ACL ở bản thật)
+        self.lock = lock or api.lock
+        self.online = False
+        self.last_error: str | None = None
+        self.policy_rejected = 0           # số lần từ chối chính sách (sai chữ ký...)
+        self.last_policy_error: str | None = None
+        self.stop = threading.Event()
+        self._fails = 0
+        self.ws_log: deque = deque(maxlen=30)   # (loại, ...) để chẩn đoán kênh WebSocket
+
+    # ------------------------------------------------------------ HTTP có token
+    def _refresh_tokens(self) -> bool:
+        if not self.tokens.get("refresh_token"):
+            return False
+        rr = self.http.request("POST", REFRESH_PATH,
+                               json={"refresh_token": self.tokens["refresh_token"]})
+        if rr.status_code != 200:
+            return False
+        data = rr.json()
+        self.tokens.update(access_token=data["access_token"],
+                           refresh_token=data["refresh_token"])
+        self.on_tokens(dict(self.tokens))
+        return True
+
+    def _call(self, method, path, **kw):
+        for attempt in (0, 1):
+            headers = {"authorization": "Bearer " + self.tokens["access_token"]}
+            r = self.http.request(method, path, headers=headers, **kw)
+            if r.status_code == 401 and attempt == 0 and self._refresh_tokens():
+                continue
+            return r
+        return r
+
+    # ------------------------------------------------------------ từng việc
+    def fetch_policy(self) -> bool:
+        from agent.policy_verify import PolicyError          # import muộn: giữ module nhẹ khi test
+        r = self._call("GET", "/policy")
+        if r.status_code != 200:
+            return False
+        try:
+            with self.lock:
+                doc = self.core.apply_policy(r.json())
+        except PolicyError as e:                              # chữ ký sai / bản cũ / sai trẻ
+            self.policy_rejected += 1
+            self.last_policy_error = type(e).__name__
+            return False
+        self.api.notify("policy_updated", {"version": doc.version})
+        return True
+
+    def _apply_command(self, cmd: dict) -> str:
+        with self.lock:
+            res = self.core.handle_command(cmd)
+        if res in ("applied", "duplicate") and cmd.get("id"):
+            try:
+                self._call("POST", f"/commands/{cmd['id']}/ack")
+            except Exception:                                 # ack lỗi: lệnh sẽ được gửi lại, agent loại trùng
+                pass
+        if res == "applied" and cmd.get("type") == "add_time":
+            minutes = (cmd.get("payload") or {}).get("minutes", 0)
+            with self.lock:
+                self.core.record_event("override_granted", "add_time", int(minutes) * 60)
+            self.api.notify("override_granted", {"minutes": minutes})
+        elif res == "applied" and cmd.get("type") == "wipe_cache":
+            self.api.book.clear()
+            self.api.cache.clear()
+        return res
+
+    def heartbeat_once(self) -> dict:
+        anomalies = []
+        with self.lock:
+            payload = self.core.heartbeat_payload()
+            if hasattr(self.core, "pending_anomalies"):
+                anomalies = self.core.pending_anomalies()
+        payload["tray_visible"] = self.api.tray_alive()       # NT1: Tray chết -> server ghi audit
+        if anomalies:
+            payload["clock_anomalies"] = [
+                {"kind": a.kind, "delta_sec": int(a.delta_sec), "at_utc": a.at_utc}
+                for a in anomalies[-50:]
+            ]
+        try:
+            r = self._call("POST", "/commands/heartbeat", json=payload)
+            if r.status_code != 200:
+                raise RuntimeError(f"heartbeat {r.status_code}")
+        except Exception:
+            if anomalies and hasattr(self.core, "_anomalies"):
+                with self.lock:
+                    self.core._anomalies = anomalies + self.core._anomalies
+            raise
+        data = r.json()
+        with self.lock:
+            self.core.sync_server_time(data["server_time"])
+        for cmd in data.get("commands", []):
+            self._apply_command(cmd)
+        if data["policy_version"] != self.core.policy_version:
+            self.fetch_policy()
+        return data
+
+    def flush_events(self) -> int:
+        with self.lock:
+            items = self.core.outbox.peek(500)
+        if not items:
+            return 0
+        r = self._call("POST", "/events/batch", json={"items": items})
+        if r.status_code != 200:
+            raise RuntimeError(f"events {r.status_code}")
+        with self.lock:
+            self.core.outbox.ack([i["uid"] for i in items])   # gửi lại cả lô cũng không bị đếm đôi (idempotency)
+        return len(items)
+
+    def flush_requests(self) -> int:
+        sent = 0
+        for it in self.api.book.unsynced():
+            p = it["payload"]
+            body = {"kind": it["kind"], "client_uid": it["client_uid"], "note": p.get("note") or None}
+            if it["kind"] == "more_time":
+                body["minutes"] = p["minutes"]
+            else:
+                body["subject"] = p["subject"]
+            r = self._call("POST", "/requests", json=body)
+            if r.status_code in (200, 201):
+                d = r.json()
+                self.api.book.mark_synced(it["local_id"], d["id"], d["status"], d.get("reply") or "")
+                sent += 1
+            elif r.status_code == 429:                        # vượt giới hạn: bỏ yêu cầu này, báo cho trẻ
+                self.api.book.mark_synced(it["local_id"], -1, "denied",
+                                          "Em đã gửi nhiều yêu cầu, hãy chờ một lúc nhé")
+            else:
+                break
+        return sent
+
+    def refresh_requests(self) -> int:
+        r = self._call("GET", "/requests/mine")
+        if r.status_code != 200:
+            return 0
+        changed = self.api.book.update_from_server(r.json())
+        for it in changed:                                    # trẻ thấy phản hồi ngay cả khi lệnh cộng giờ đến sau
+            if it["status"] == "denied":
+                self.api.notify("request_denied", {"request_id": it["local_id"], "reply": it["reply"]})
+            elif it["status"] == "approved" and it["kind"] == "unblock":
+                self.api.notify("request_approved", {"request_id": it["local_id"], "kind": it["kind"],
+                                                     "reply": it["reply"]})
+        return len(changed)
+
+    def refresh_views(self) -> None:
+        """Lấy đúng bộ số liệu phụ huynh xem (NT5) qua child_id='me'."""
+        with self.lock:
+            day = (self.core.counter.now() + timedelta(hours=self.core.cfg.offset_hours)).date().isoformat()
+        usage = []
+        r = self._call("GET", "/reports/children/me/top", params={"kind": "app", "from": day, "to": day})
+        if r.status_code == 200:
+            usage += [{"subject": i["subject"], "kind": "app", "seconds": i["seconds"]}
+                      for i in r.json()["items"]]
+        r = self._call("GET", "/reports/children/me/top", params={"kind": "domain", "from": day, "to": day})
+        if r.status_code == 200:
+            usage += [{"subject": i["subject"], "kind": "domain", "seconds": 0, "count": i["count"]}
+                      for i in r.json()["items"]]
+        self.api.cache.set("usage", usage)
+        r = self._call("GET", "/audit/children/me", params={"limit": 50})
+        if r.status_code == 200:
+            self.api.cache.set("changelog", [{"ts": i["ts"], "actor": i.get("by", "Ba/Mẹ"), "text": i["summary"]}
+                                             for i in r.json()["items"]])
+
+    # ------------------------------------------------------------ một vòng
+    def sync_once(self) -> bool:
+        """Chạy tất cả; mỗi bước lỗi mạng thì dừng vòng và coi là ngoại tuyến."""
+        try:
+            self.flush_requests()          # yêu cầu của trẻ đi trước để phụ huynh thấy sớm
+            self.heartbeat_once()
+            self.flush_events()
+            self.refresh_requests()
+            self.refresh_views()
+        except Exception as e:             # mất mạng, server tắt, timeout...
+            self.online = False
+            self.last_error = f"{type(e).__name__}: {e}"
+            self._fails += 1
+            if self._fails == 1 or self._fails % 20 == 0:
+                _log.warning("Đồng bộ lỗi (lần %d): %s", self._fails, self.last_error)
+            return False
+        if self._fails:
+            _log.info("Đã nối lại máy chủ sau %d lần lỗi", self._fails)
+        self._fails = 0
+        self.online = True
+        self.last_error = None
+        return True
+
+    def run(self, interval: float = 60.0) -> None:
+        while not self.stop.is_set():
+            self.sync_once()
+            self.stop.wait(interval)
+
+    # ------------------------------------------------------------ WebSocket (lệnh khẩn <= 5 giây)
+    def ws_loop(self, connect, retry: float = 2.0, ping_interval: float = 30.0) -> None:
+        """connect() trả về phiên có send_json / receive_json / close, ném lỗi khi không nối được."""
+        while not self.stop.is_set():
+            ws = None
+            try:
+                ws = connect()
+                while not self.stop.is_set():
+                    try:
+                        m = ws.receive_json(timeout=ping_interval)
+                    except TypeError:
+                        m = ws.receive_json()
+                    except TimeoutError:
+                        ws.send_json({"op": "ping"})
+                        continue
+                    op = m.get("op") if isinstance(m, dict) else None
+                    if op == "pong":
+                        continue
+                    self.ws_log.append(("recv", op or "?",
+                                        m.get("type") if isinstance(m, dict) else None))
+                    if isinstance(m, dict) and op == "cmd":
+                        res = self._apply_command({k: v for k, v in m.items() if k != "op"})
+                        self.ws_log.append(("apply", res))
+                        if res in ("applied", "duplicate"):
+                            ws.send_json({"op": "ack", "id": m["id"]})
+            except Exception as e:
+                self.last_error = f"ws: {type(e).__name__}"
+                self.ws_log.append(("err", type(e).__name__, str(e)[:80]))
+                try:
+                    self._refresh_tokens()
+                except Exception:
+                    pass
+            finally:
+                if ws is not None:
+                    try:
+                        ws.close()
+                    except Exception:
+                        pass
+            self.stop.wait(retry)
+

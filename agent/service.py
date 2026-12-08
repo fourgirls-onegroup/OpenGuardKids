@@ -1,0 +1,166 @@
+"""Dịch vụ Windows của OpenGuard Kids.
+
+Chạy thử trong cửa sổ (an toàn nhất, Ctrl+C để dừng):   python agent\\service.py debug
+Cài đặt (PowerShell chạy bằng quyền Administrator):      python agent\\service.py --startup auto install
+Chạy / dừng:                                             net start OpenGuardKidsAgent   /   net stop OpenGuardKidsAgent
+Gỡ:                                                      python agent\\service.py remove
+"""
+import logging
+import sys
+import time
+from pathlib import Path
+
+# pythonservice.exe không biết thư mục dự án ở đâu: tự thêm vào đường dẫn tìm module
+ROOT = Path(__file__).resolve().parent.parent
+_VENV_SITE = ROOT / ".venv" / "Lib" / "site-packages"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+if _VENV_SITE.is_dir() and str(_VENV_SITE) not in sys.path:
+    sys.path.insert(0, str(_VENV_SITE))
+
+import servicemanager
+import win32event
+import win32service
+import win32serviceutil
+import win32ts
+
+from agent.activity import NO_SESSION, IdleReceiver, ServiceActivitySource, SessionState
+from agent.integration import start_link
+from agent.runtime import LOG_NAME, build_core, default_data_dir, run_loop, setup_logging
+
+RETRY_CONFIG_SEC = 30
+SESSION_CHANGE = getattr(win32service, "SERVICE_CONTROL_SESSIONCHANGE", 14)
+ACCEPT_SESSION_CHANGE = getattr(win32service, "SERVICE_ACCEPT_SESSIONCHANGE", 0x80)
+
+def _active_console() -> int:
+    try:
+        return int(win32ts.WTSGetActiveConsoleSessionId())
+    except Exception:
+        return NO_SESSION
+
+def _connect_state(sid: int):
+    try:
+        return int(win32ts.WTSQuerySessionInformation(win32ts.WTS_CURRENT_SERVER_HANDLE, sid,
+                                                      win32ts.WTSConnectState))
+    except Exception:
+        return None
+
+class OpenGuardKidsService(win32serviceutil.ServiceFramework):
+    _svc_name_ = "OpenGuardKidsAgent"
+    _svc_display_name_ = "OpenGuard Kids Agent"
+    _svc_description_ = "Quản lý thời gian dùng máy và ứng dụng cho trẻ em (OpenGuard Kids)."
+
+    def __init__(self, args):
+        super().__init__(args)
+        self.hWaitStop = win32event.CreateEvent(None, 0, 0, None)
+        self.session_state = SessionState()
+
+    def _wait_stop(self, seconds: float) -> bool:
+        return win32event.WaitForSingleObject(self.hWaitStop, int(seconds * 1000)) == win32event.WAIT_OBJECT_0
+
+    def GetAcceptedControls(self):
+        # Muốn nhận thông báo khóa/mở khóa/đăng xuất phải khai báo rõ với Windows
+        return win32serviceutil.ServiceFramework.GetAcceptedControls(self) | ACCEPT_SESSION_CHANGE
+
+    def SvcOtherEx(self, control, event_type, data):
+        if control == SESSION_CHANGE:
+            try:
+                sid = data[0] if isinstance(data, (tuple, list)) and data else int(data)
+                self.session_state.on_event(int(event_type), int(sid))
+            except Exception:
+                logging.getLogger(LOG_NAME).exception("Không xử lý được sự kiện phiên")
+
+    def SvcStop(self):
+        self.ReportServiceStatus(win32service.SERVICE_STOP_PENDING)
+        win32event.SetEvent(self.hWaitStop)
+
+    def SvcDoRun(self):
+        data_dir = default_data_dir()
+        log = setup_logging(data_dir)
+        servicemanager.LogMsg(servicemanager.EVENTLOG_INFORMATION_TYPE,
+                              servicemanager.PYS_SERVICE_STARTED, (self._svc_name_, ""))
+        log.info("Dịch vụ bắt đầu (thư mục dữ liệu: %s)", data_dir)
+
+        receiver = IdleReceiver(active_session=_active_console)
+        try:
+            receiver.start()
+            log.info("Đang nghe báo cáo không-thao-tác ở %s:%d", receiver.host, receiver.port)
+        except OSError as e:
+            log.warning("Không mở được cổng nhận báo cáo không-thao-tác (%s): coi như trẻ luôn đang dùng máy", e)
+        activity = ServiceActivitySource(self.session_state, receiver, _active_console, _connect_state)
+        link = None
+        core, attempts = None, 0
+        try:
+            while core is None:
+                try:
+                    core = build_core(data_dir, activity=activity, log=log)
+                except Exception as e:           # chưa ghép đôi, cấu hình hỏng...: đợi rồi thử lại, KHÔNG thoát
+                    attempts += 1
+                    if attempts == 1 or attempts % 20 == 0:
+                        log.error("Chưa khởi động được lõi agent (lần %d): %s", attempts, e)
+                        servicemanager.LogErrorMsg(f"{self._svc_name_}: {e}")
+                    if self._wait_stop(RETRY_CONFIG_SEC):
+                        return
+            log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
+            link = start_link(core, data_dir, log)          # PHẢI gọi trước run_loop: nó bọc core.tick
+            n = run_loop(core, lambda s: self._wait_stop(s) or link.should_stop(), log=log)
+            log.info("Vòng lặp kết thúc sau %d lần cập nhật", n)
+        except Exception:
+            log.exception("Dịch vụ dừng vì lỗi không lường trước")
+            servicemanager.LogErrorMsg(f"{self._svc_name_}: dừng vì lỗi, xem agent.log")
+            raise
+        finally:
+            if link is not None:
+                link.stop()
+            receiver.stop()
+            if core is not None:
+                try:
+                    core.shutdown()
+                except Exception:
+                    log.exception("Không lưu được trạng thái khi dừng")
+            log.info("Dịch vụ đã dừng")
+            servicemanager.LogMsg(servicemanager.EVENTLOG_INFORMATION_TYPE,
+                                  servicemanager.PYS_SERVICE_STOPPED, (self._svc_name_, ""))
+def _debug_wait(seconds: float) -> bool:
+    time.sleep(seconds)
+    return False
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "debug":
+        data_dir = default_data_dir()
+        log = setup_logging(data_dir)
+
+        receiver = IdleReceiver(active_session=_active_console)
+        receiver.start()
+
+        activity = ServiceActivitySource(
+            SessionState(), receiver, _active_console, _connect_state
+        )
+
+        core = None
+        link = None
+        try:
+            log.info("Chạy thử dịch vụ ở chế độ debug")
+            core = build_core(data_dir, activity=activity, log=log)
+            log.info("Đã nạp cấu hình thử")
+            link = start_link(core, data_dir, log)
+            run_loop(core, lambda seconds: _debug_wait(seconds) or link.should_stop(), log=log)
+        except KeyboardInterrupt:
+            log.info("Đã nhận Ctrl+C, đang dừng debug")
+        except Exception:
+            log.exception("Debug dừng vì lỗi")
+            raise
+        finally:
+            if link is not None:
+                link.stop()
+            receiver.stop()
+            if core is not None:
+                core.shutdown()
+            log.info("Debug đã dừng")
+
+    elif len(sys.argv) == 1:
+        servicemanager.Initialize()
+        servicemanager.PrepareToHostSingle(OpenGuardKidsService)
+        servicemanager.StartServiceCtrlDispatcher()
+    else:
+        win32serviceutil.HandleCommandLine(OpenGuardKidsService)

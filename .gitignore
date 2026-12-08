@@ -1,0 +1,35 @@
+# Python / pytest
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local secrets, certificates & keys (NEVER commit)
+keys.ps1
+.env
+.env.*
+*.pem
+*.key
+*.crt
+
+# Local databases & runtime logs
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

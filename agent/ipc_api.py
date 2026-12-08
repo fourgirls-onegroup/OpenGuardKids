@@ -1,0 +1,211 @@
+"""Nối IPC (Tray) với AgentCore thật. Không đụng vào logic lõi: chỉ ĐỌC trạng thái,
+và tạo 'yêu cầu' (xin giờ, báo chặn nhầm) để phụ huynh quyết định.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+from agent.ipc_server import AgentApi
+
+PARENT_SET = {"outside_schedule", "quota_exceeded", "remote_lock"}
+
+
+def _safe(s: str) -> str:
+    out = (s or "").strip().lower()
+    for ch in "/?#:@ ":
+        out = out.replace(ch, "_")
+    return out[:253] or "unknown"
+
+
+class RequestBook:
+    """Sổ yêu cầu của trẻ, lưu trên đĩa (mất điện / mất mạng không mất yêu cầu).
+    local_id do agent cấp ngay để Tray có mã theo dõi; server_id có sau khi gửi lên server."""
+
+    KEEP = 50
+
+    def __init__(self, path: Path, device_id: str):
+        self._path, self._dev = Path(path), device_id
+        self._lock = threading.Lock()
+        self._d = {"seq": 0, "items": {}}
+        try:
+            self._d = json.loads(self._path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            pass
+
+    def _save(self):
+        tmp = self._path.with_name(self._path.name + ".tmp")
+        tmp.write_text(json.dumps(self._d, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, self._path)
+
+    def add(self, kind: str, payload: dict) -> str:
+        """kind: more_time | unblock."""
+        with self._lock:
+            self._d["seq"] += 1
+            lid = f"L{self._d['seq']}"
+            self._d["items"][lid] = {
+                "local_id": lid, "kind": kind, "payload": payload,
+                "client_uid": f"{self._dev[:12]}-req-{self._d['seq']}",
+                "server_id": None, "status": "pending", "reply": ""}
+            for k in list(self._d["items"])[:-self.KEEP]:
+                del self._d["items"][k]
+            self._save()
+            return lid
+
+    def get(self, lid: str):
+        with self._lock:
+            it = self._d["items"].get(lid)
+            return dict(it) if it else None
+
+    def unsynced(self) -> list:
+        with self._lock:
+            return [dict(i) for i in self._d["items"].values() if i["server_id"] is None]
+
+    def mark_synced(self, lid: str, server_id: int, status="pending", reply="") -> None:
+        with self._lock:
+            it = self._d["items"].get(lid)
+            if it:
+                it.update(server_id=server_id, status=status, reply=reply or "")
+                self._save()
+
+    def update_from_server(self, rows: list) -> list:
+        """rows: [{id,status,reply}] từ GET /requests/mine. Trả về các mục vừa đổi trạng thái."""
+        changed = []
+        with self._lock:
+            by_sid = {i["server_id"]: i for i in self._d["items"].values() if i["server_id"]}
+            for r in rows:
+                it = by_sid.get(r.get("id"))
+                if it and (it["status"] != r["status"] or it["reply"] != (r.get("reply") or "")):
+                    it["status"], it["reply"] = r["status"], r.get("reply") or ""
+                    changed.append(dict(it))
+            if changed:
+                self._save()
+        return changed
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d["items"] = {}
+            self._save()
+
+
+class ViewCache:
+    """Bản sao dữ liệu 'cùng bộ báo cáo phụ huynh xem' (NT5), lấy từ server qua token thiết bị."""
+
+    def __init__(self):
+        self._lock, self._d = threading.Lock(), {}
+
+    def set(self, key, value):
+        with self._lock:
+            self._d[key] = value
+
+    def get(self, key, default=None):
+        with self._lock:
+            return self._d.get(key, default)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._d.clear()
+
+
+class CoreApi(AgentApi):
+    def __init__(self, core, book: RequestBook, cache: ViewCache,
+                 tray_timeout: float = 30.0, mono=time.monotonic):
+        self.core, self.book, self.cache = core, book, cache
+        self.lock = threading.RLock()          # dùng chung với SyncClient: core không an toàn đa luồng
+        self._mono, self._tray_timeout = mono, tray_timeout
+        self._last_ping = mono()               # cho Tray một khoảng để khởi động
+        self.hub = None
+        self._prev = {"lock": False, "grace": False}
+
+    # ---- watchdog Tray (NT1) ----
+    def tray_ping(self) -> None:
+        self._last_ping = self._mono()
+
+    def tray_alive(self) -> bool:
+        return self._mono() - self._last_ping < self._tray_timeout
+
+    # ---- đọc trạng thái ----
+    def get_status(self) -> dict:
+        v = self.core.last_verdict
+        if v is None:
+            return {"remaining_sec": None, "locked": False, "reason": None,
+                    "policy_version": self.core.policy_version, "tray_required": True}
+        return {"remaining_sec": 0 if v.lock else v.remaining_sec, "locked": bool(v.lock),
+                "reason": v.reason, "policy_version": self.core.policy_version,
+                "tray_required": True}
+
+    def get_block_reason(self):
+        v = self.core.last_verdict
+        if v is not None and v.lock:
+            return {"subject": "máy tính", "rule_id": v.reason,
+                    "set_by": "Ba/Mẹ" if v.reason in PARENT_SET else "Hệ thống",
+                    "set_at": "", "reason": v.message}
+        return self.core.last_block
+
+    def get_usage_today(self) -> list:
+        return self.cache.get("usage", [])
+
+    def get_rules_changelog(self, limit: int) -> list:
+        return self.cache.get("changelog", [])[:max(1, min(limit, 100))]
+
+    def get_collected_fields(self) -> dict:
+        # PHẢI khớp docs/PRIVACY.md
+        return {
+            "collected": ["Tên ứng dụng em dùng", "Tên trang web (chỉ phần tên miền)",
+                          "Em dùng bao lâu và vào giờ nào",
+                          "Điều em viết khi xin thêm giờ hoặc báo chặn nhầm"],
+            "not_collected": ["Tin nhắn, email, bài làm của em", "Em gõ phím gì",
+                              "Ảnh màn hình", "Địa chỉ trang web đầy đủ",
+                              "Tiêu đề cửa sổ"],
+        }
+
+    # ---- yêu cầu của trẻ ----
+    def enqueue_request(self, kind: str, payload: dict) -> str:
+        if kind == "extra_time":
+            lid = self.book.add("more_time", {"minutes": int(payload["minutes"]),
+                                              "note": payload.get("reason", "")})
+            subject = "more_time"
+        else:
+            lid = self.book.add("unblock", {"subject": _safe(payload["subject"]),
+                                            "note": payload.get("note", "")})
+            subject = _safe(payload["subject"])
+        with self.lock:
+            self.core.record_event("unlock_request", subject, 0)
+        return lid
+
+    def get_request_status(self, request_id: str):
+        it = self.book.get(request_id)
+        return {"status": it["status"], "reply": it["reply"]} if it else None
+
+    # ---- đẩy sự kiện sang Tray ----
+    def attach(self, hub) -> None:
+        """Bọc core.tick để phát warning / grace_started / locked cho Tray. Không sửa service.py."""
+        self.hub = hub
+        orig = self.core.tick
+
+        def tick():
+            with self.lock:
+                rep = orig()
+                v = self.core.last_verdict
+            if v is not None:
+                if v.warn_minutes is not None:
+                    hub.publish("warning", {"minutes": v.warn_minutes})
+                grace = v.reason == "grace"
+                if grace and not self._prev["grace"]:
+                    hub.publish("grace_started", {"seconds": v.grace_remaining_sec or 60})
+                if v.lock and not self._prev["lock"]:
+                    hub.publish("locked", {"reason": v.reason, "message": v.message,
+                                           "set_by": "Ba/Mẹ" if v.reason in PARENT_SET else "Hệ thống"})
+                self._prev = {"lock": bool(v.lock), "grace": grace}
+            if rep.killed and any(e.type == "blocked_app" for e in rep.events) and self.core.last_block:
+                hub.publish("app_blocked", dict(self.core.last_block))
+            return rep
+
+        self.core.tick = tick
+
+    def notify(self, event: str, data: dict) -> None:
+        if self.hub:
+            self.hub.publish(event, data)

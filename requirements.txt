@@ -1,0 +1,21 @@
+# Python >= 3.11 (đã chạy trên 3.13 và 3.14)
+
+# --- Server (FastAPI) ---
+fastapi
+uvicorn[standard]        # kèm websockets: bắt buộc để server nhận WebSocket
+sqlalchemy>=2.0          # code dùng Mapped/mapped_column của SQLAlchemy 2.0
+pydantic>=2
+argon2-cffi              # băm mật khẩu Argon2id (module `argon2`)
+cryptography             # AES-GCM mã hóa trường nhạy cảm
+PyJWT                    # module `jwt`; KHÔNG cài gói tên `jwt`
+
+# --- Agent + Tray (Windows) ---
+httpx                    # agent gọi server; TestClient của FastAPI cũng cần
+websockets               # agent nhận lệnh khẩn qua WebSocket
+psutil                   # liệt kê/tắt tiến trình
+pywin32; sys_platform == "win32"      # service Windows, named pipe, khóa máy
+pystray; sys_platform == "win32"      # icon khay hệ thống của Tray
+pillow                   # vẽ icon cho pystray
+
+# --- Kiểm thử ---
+pytest
