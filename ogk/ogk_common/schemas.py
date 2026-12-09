@@ -46,12 +46,12 @@ class PolicyBody(Strict):
     quota_weekday_min: int = Field(ge=0, le=1440)
     quota_weekend_min: int = Field(ge=0, le=1440)
     schedule: list[str]                       # 7 chuỗi x 48 ký tự '0'/'1' (mỗi ô 30 phút)
-    group_budgets: dict[str, int] = {}        # nhóm ứng dụng -> số phút
-    app_rules: list[AppRule] = []
-    domain_rules: dict[str, Literal["allow", "block"]] = {}
-    category_actions: dict[Category, Action] = {}
+    group_budgets: dict[str, int] = Field(default_factory=dict)        # nhóm ứng dụng -> số phút
+    app_rules: list[AppRule] = Field(default_factory=list)
+    domain_rules: dict[str, Literal["allow", "block"]] = Field(default_factory=dict)
+    category_actions: dict[Category, Action] = Field(default_factory=dict)
     safesearch: bool = True
-    exempt_domains: list[str] = []
+    exempt_domains: list[str] = Field(default_factory=list)
     offline_grace_days: int = Field(default=3, ge=1, le=30)
     on_expire: Literal["fail_closed_limited", "fail_closed", "fail_open"] = "fail_closed_limited"
 

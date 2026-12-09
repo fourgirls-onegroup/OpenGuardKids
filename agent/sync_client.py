@@ -17,10 +17,11 @@ REFRESH_PATH = "/enroll/refresh"
 
 
 class SyncClient:
-    def __init__(self, core, http, tokens: dict, api, on_tokens=None, lock=None):
+    def __init__(self, core, http, tokens: dict, api, on_tokens=None, lock=None, dns=None):
         self.core, self.http, self.tokens, self.api = core, http, tokens, api
         self.on_tokens = on_tokens or (lambda t: None)   # lưu token mới (DPAPI/ACL ở bản thật)
         self.lock = lock or api.lock
+        self.dns = dns
         self.online = False
         self.last_error: str | None = None
         self.policy_rejected = 0           # số lần từ chối chính sách (sai chữ ký...)
@@ -65,6 +66,11 @@ class SyncClient:
             self.policy_rejected += 1
             self.last_policy_error = type(e).__name__
             return False
+        if self.dns is not None:
+            try:
+                self.dns.apply_policy(doc)
+            except Exception as exc:
+                _log.warning("Không áp được chính sách xuống DNS Proxy: %s", exc)
         self.api.notify("policy_updated", {"version": doc.version})
         return True
 
@@ -84,6 +90,11 @@ class SyncClient:
         elif res == "applied" and cmd.get("type") == "wipe_cache":
             self.api.book.clear()
             self.api.cache.clear()
+            if self.dns is not None:
+                try:
+                    self.dns.clear_cache()
+                except Exception as exc:
+                    _log.warning("Không xóa được cache DNS Proxy: %s", exc)
         return res
 
     def heartbeat_once(self) -> dict:

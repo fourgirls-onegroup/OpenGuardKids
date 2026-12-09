@@ -1,0 +1,319 @@
+{
+  "description": "50 distinct public domains (education 20, entertainment 10, social 8, games 7, DoH 5) for controlled DNS smoke tests, plus 10 neutral simulated must-block names. Availability and records may change; they were not checked when this file was generated.",
+  "provenance": {
+    "verified": false,
+    "note": "project-chosen fixtures; groups are test labels, not a verified classification",
+    "expected_action_policy": "default policy for children aged 6-11 (data/seed_domains.json)"
+  },
+  "group_counts": {
+    "education": 20,
+    "entertainment": 10,
+    "social": 8,
+    "games": 7,
+    "doh": 5
+  },
+  "domains": [
+    {
+      "domain": "wikipedia.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "khanacademy.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "mit.edu",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "stanford.edu",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "harvard.edu",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "ox.ac.uk",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "hust.edu.vn",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "vnu.edu.vn",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "hcmus.edu.vn",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "moet.gov.vn",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "nasa.gov",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "britannica.com",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "coursera.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "edx.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "code.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "duolingo.com",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "openstax.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "archive.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "loc.gov",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "python.org",
+      "group": "education",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "youtubekids.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "pbskids.org",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "cartoonnetwork.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "disney.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "netflix.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "spotify.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "ted.com",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "vtv.vn",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "vnexpress.net",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "tuoitre.vn",
+      "group": "entertainment",
+      "expected_action": "allow"
+    },
+    {
+      "domain": "facebook.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "instagram.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "tiktok.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "snapchat.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "x.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "reddit.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "discord.com",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "zalo.me",
+      "group": "social",
+      "expected_action": "block"
+    },
+    {
+      "domain": "roblox.com",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "minecraft.net",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "epicgames.com",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "steampowered.com",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "ea.com",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "garena.vn",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "riotgames.com",
+      "group": "games",
+      "expected_action": "block"
+    },
+    {
+      "domain": "cloudflare-dns.com",
+      "group": "doh",
+      "expected_action": "block"
+    },
+    {
+      "domain": "dns.google",
+      "group": "doh",
+      "expected_action": "block"
+    },
+    {
+      "domain": "dns.quad9.net",
+      "group": "doh",
+      "expected_action": "block"
+    },
+    {
+      "domain": "doh.opendns.com",
+      "group": "doh",
+      "expected_action": "block"
+    },
+    {
+      "domain": "dns.nextdns.io",
+      "group": "doh",
+      "expected_action": "block"
+    }
+  ],
+  "simulated_blocked": [
+    {
+      "domain": "blocked-01.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-02.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-03.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-04.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-05.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-06.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-07.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-08.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-09.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    },
+    {
+      "domain": "blocked-10.ogk-sim.test",
+      "group": "inappropriate",
+      "expected_action": "block"
+    }
+  ]
+}

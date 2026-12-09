@@ -1,0 +1,10 @@
+# Python >= 3.11 (Agent + DNS Proxy + Tray UI)
+pydantic>=2
+cryptography
+httpx
+websockets
+dnslib>=0.9.26
+psutil
+pywin32; sys_platform == "win32"
+pystray; sys_platform == "win32"
+pillow

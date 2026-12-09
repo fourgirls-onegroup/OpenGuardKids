@@ -1,0 +1,41 @@
+{
+  "blocked_domains": [
+    "example.com",
+    "facebook.com",
+    "tiktok.com"
+  ],
+  "domain_categories": {
+    "example-education.test": "education",
+    "example-games.test": "games"
+  },
+  "category_policy": {
+    "education": "allow",
+    "entertainment": "allow",
+    "social": "block",
+    "games": "block",
+    "inappropriate": "block",
+    "uncategorized": "allow"
+  },
+  "safe_search_mappings": {
+    "www.google.com": "forcesafesearch.google.com",
+    "google.com": "forcesafesearch.google.com",
+    "www.google.com.vn": "forcesafesearch.google.com",
+    "google.com.vn": "forcesafesearch.google.com",
+    "www.bing.com": "strict.bing.com",
+    "bing.com": "strict.bing.com"
+  },
+  "doh_endpoints": [
+    "cloudflare-dns.com",
+    "mozilla.cloudflare-dns.com",
+    "dns.cloudflare.com",
+    "one.one.one.one",
+    "dns.google",
+    "dns.quad9.net",
+    "doh.opendns.com",
+    "dns.nextdns.io",
+    "doh.cleanbrowsing.org",
+    "dns.adguard-dns.com",
+    "doh.familyshield.opendns.com",
+    "dns0.eu"
+  ]
+}

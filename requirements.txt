@@ -12,6 +12,7 @@ PyJWT                    # module `jwt`; KHÔNG cài gói tên `jwt`
 # --- Agent + Tray (Windows) ---
 httpx                    # agent gọi server; TestClient của FastAPI cũng cần
 websockets               # agent nhận lệnh khẩn qua WebSocket
+dnslib>=0.9.26           # DNS proxy cục bộ 127.0.0.1:53 (F2)
 psutil                   # liệt kê/tắt tiến trình
 pywin32; sys_platform == "win32"      # service Windows, named pipe, khóa máy
 pystray; sys_platform == "win32"      # icon khay hệ thống của Tray

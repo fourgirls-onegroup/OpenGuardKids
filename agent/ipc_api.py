@@ -129,21 +129,25 @@ class CoreApi(AgentApi):
 
     # ---- đọc trạng thái ----
     def get_status(self) -> dict:
-        v = self.core.last_verdict
+        with self.lock:
+            v = self.core.last_verdict
+            ver = self.core.policy_version
         if v is None:
             return {"remaining_sec": None, "locked": False, "reason": None,
-                    "policy_version": self.core.policy_version, "tray_required": True}
+                    "policy_version": ver, "tray_required": True}
         return {"remaining_sec": 0 if v.lock else v.remaining_sec, "locked": bool(v.lock),
-                "reason": v.reason, "policy_version": self.core.policy_version,
+                "reason": v.reason, "policy_version": ver,
                 "tray_required": True}
 
     def get_block_reason(self):
-        v = self.core.last_verdict
+        with self.lock:
+            v = self.core.last_verdict
+            last_block = dict(self.core.last_block) if self.core.last_block else None
         if v is not None and v.lock:
             return {"subject": "máy tính", "rule_id": v.reason,
                     "set_by": "Ba/Mẹ" if v.reason in PARENT_SET else "Hệ thống",
                     "set_at": "", "reason": v.message}
-        return self.core.last_block
+        return last_block
 
     def get_usage_today(self) -> list:
         return self.cache.get("usage", [])

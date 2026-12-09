@@ -72,3 +72,25 @@ def test_ssl_context_enforces_tls12_and_pair_default_missing_stop(tmp_path):
     assert ctx.minimum_version == ssl.TLSVersion.TLSv1_2
     P.pair("https://s", "ABCD2345", tmp_path, post=lambda *a: OK)
     assert load_link(tmp_path)["tray_missing_stop_sec"] == DEFAULT_TRAY_MISSING_STOP_SEC
+
+
+def test_link_tokens_are_protected_on_disk_and_legacy_plaintext_migrates(tmp_path):
+    import os
+    save_link(tmp_path, {"server_url": "https://s", "access_token": "secret-access-1", "refresh_token": "secret-refresh-1"})
+    raw = json.loads((tmp_path / "link.json").read_text(encoding="utf-8"))
+    if os.name == "nt":
+        assert raw["access_token"].startswith("ogkp1$dpapi$")
+        assert "secret-access-1" not in raw["access_token"]
+    loaded = load_link(tmp_path)
+    assert loaded["access_token"] == "secret-access-1" and loaded["refresh_token"] == "secret-refresh-1"
+
+    # Legacy plaintext link.json tự di trú sang DPAPI khi load trên Windows
+    (tmp_path / "link.json").write_text(
+        json.dumps({"server_url": "https://s", "access_token": "legacy-acc", "refresh_token": "legacy-ref"}),
+        encoding="utf-8",
+    )
+    migrated = load_link(tmp_path)
+    assert migrated["access_token"] == "legacy-acc" and migrated["refresh_token"] == "legacy-ref"
+    if os.name == "nt":
+        raw2 = json.loads((tmp_path / "link.json").read_text(encoding="utf-8"))
+        assert raw2["access_token"].startswith("ogkp1$dpapi$")

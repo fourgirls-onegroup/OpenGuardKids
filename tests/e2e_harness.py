@@ -91,12 +91,14 @@ class WsAdapter:
 
 class Rig:
     def __init__(self, parent, hdr, device_http, tok, child, data_dir, new_client,
-                 heartbeat_sec=HEARTBEAT_SEC, ws=False, live_url=None):
+                 heartbeat_sec=HEARTBEAT_SEC, ws=False, live_url=None, dns_resolver=None):
         self.A, self.ha, self.D, self.tok, self.child = parent, hdr, device_http, tok, child
         self.new_client = new_client
         self.live_url = live_url   
         self.stop = threading.Event()
         self._ws, self.ws_up = [], threading.Event()
+        self._threads: list[threading.Thread] = []
+        self.dns = None
 
         # Chính sách ban đầu: cho dùng cả ngày (mặc định chỉ 07-21h, test sẽ hỏng nếu chạy ban đêm), quota 90 phút
         self.put_policy(schedule=["1" * 48] * 7, quota_weekday_min=90, quota_weekend_min=90)
@@ -113,9 +115,14 @@ class Rig:
         self.srv = TcpIpcServer(self.ipc).start()
 
         self.http = FlakyHttp(device_http)
+        if dns_resolver is not None:
+            from agent.dns_bridge import DnsBridge
+            self.dns = DnsBridge(self.core, self.api, data_dir, bind_port=0, ipv6_bind_host=None,
+                                 resolver=dns_resolver, event_coalesce_seconds=0.0)
+            self.dns.start()
         self.sync = SyncClient(self.core, self.http,
                                {"access_token": tok["access_token"], "refresh_token": tok["refresh_token"]},
-                               self.api)
+                               self.api, dns=self.dns)
         self.tray = IpcClient(lambda: TcpTransport("127.0.0.1", self.srv.port), TOKEN, timeout=3)
         self.pushes = []
         self.sub_stop = self.tray.start_subscriber(lambda e, d: self.pushes.append((e, d)))
@@ -131,7 +138,9 @@ class Rig:
 
     # ---- luồng nền ----
     def _thread(self, fn, *a):
-        threading.Thread(target=fn, args=a, daemon=True).start()
+        t = threading.Thread(target=fn, args=a, daemon=True)
+        t.start()
+        self._threads.append(t)
 
     def _tick_loop(self):
         while not self.stop.is_set():
@@ -192,4 +201,8 @@ class Rig:
         self.sub_stop.set()
         for w in self._ws:
             w.close()
+        if self.dns is not None:
+            self.dns.stop()
         self.srv.stop()
+        for t in self._threads:
+            t.join(timeout=5)

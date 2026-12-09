@@ -9,7 +9,7 @@ import pytest
 
 from agent.process_manager import ProcInfo
 from tests.e2e_harness import Resp, Rig, wait_until
-from tests.helpers import bearer, create_child, pair, register_login
+from tests.helpers import PW, bearer, create_child, pair, register_login
 
 
 @pytest.fixture
@@ -164,6 +164,7 @@ def test_t4_block_is_explained_and_reported(rig_factory):
 
     rig.source.procs = [ProcInfo(pid=4242, name="game.exe", exe=r"C:\Games\game.exe", create_time=1.0)]
     wait_until(lambda: "game.exe" in rig.term.killed, 20)
+    wait_until(lambda: rig.tray.call("get_block_reason") is not None, 5)
     br = rig.tray.call("get_block_reason")
     assert br["subject"] == "game.exe" and br["set_by"] == "Ba/Mẹ" and br["reason"]
 
@@ -214,3 +215,75 @@ def test_t5_offline_cache_idempotent_sync_and_hmac_reject(rig_factory):
     rig.http.tamper = None
     t_rec = wait_until(lambda: rig.core.policy_version == v_new, 30)
     print(f"\n[M5] T5 phục hồi sau khi bật lại server: {t_back:.2f}s | nhận lại chính sách đúng: {t_rec:.2f}s")
+
+
+def test_t6_dns_proxy_full_integration(rig_factory):
+    """T6: Tích hợp DNS Proxy thật (127.0.0.1) với Server + Agent + Tray (NT3/NT4/NT6, SafeSearch, DoH, wipe_cache)."""
+    from dnslib import QTYPE
+    from ogk.ogk_common.constants import MANDATORY_EXEMPT_DOMAINS
+    from tests_dns.helpers import StaticResolver, udp_query
+
+    records = {
+        "khanacademy.org": ["192.0.2.10"],
+        "blocked-test.example": ["192.0.2.20"],
+        "sub.blocked-test.example": ["192.0.2.21"],
+        "forcesafesearch.google.com": ["216.239.38.120"],
+        "strict.bing.com": ["204.79.197.220"],
+        **{d: ["192.0.2.99"] for d in MANDATORY_EXEMPT_DOMAINS},
+    }
+    rig = rig_factory(dns_resolver=StaticResolver(records))
+    dns_port = rig.dns.proxy.address[1]
+
+    # 1. Chính sách mặc định (có Category.games='budget') được nạp sạch vào DNS Proxy
+    assert rig.dns.domain_filter.category_policy.get("games") == "allow"
+
+    # 2. Phụ huynh chặn blocked-test.example -> chặn cả tên miền con, giải thích NT4 và đồng bộ lên báo cáo
+    v = rig.put_policy(
+        domain_rules={
+            "blocked-test.example": "block",
+            **{d: "block" for d in MANDATORY_EXEMPT_DOMAINS},
+        }
+    )
+    wait_until(lambda: rig.status()["policy_version"] == v, 60)
+    wait_until(lambda: rig.dns.domain_filter.is_blocked("blocked-test.example"), 5)
+
+    assert udp_query(dns_port, "blocked-test.example").header.rcode == 3
+    assert udp_query(dns_port, "sub.blocked-test.example").header.rcode == 3
+    wait_until(lambda: any(e == "domain_blocked" for e, _ in rig.pushes), 5)
+    br = rig.tray.call("get_block_reason")
+    assert br["subject"] == "blocked-test.example" and br["set_by"] == "Ba/Mẹ"
+
+    # 3. NT6: 5 tên miền miễn chặn bắt buộc luôn phân giải được dù domain_rules thử chặn
+    for ex_domain in MANDATORY_EXEMPT_DOMAINS:
+        resp = udp_query(dns_port, ex_domain, "A")
+        assert resp.header.rcode == 0 and len(resp.rr) >= 1, f"{ex_domain} must bypass block"
+
+    # 4. SafeSearch & DoH blocking
+    ss_google = udp_query(dns_port, "www.google.com", "A")
+    assert ss_google.header.rcode == 0
+    assert (QTYPE.get(ss_google.rr[0].rtype), str(ss_google.rr[0].rdata).rstrip(".")) == (
+        "CNAME", "forcesafesearch.google.com"
+    )
+    ss_bing = udp_query(dns_port, "www.bing.com", "A")
+    assert (QTYPE.get(ss_bing.rr[0].rtype), str(ss_bing.rr[0].rdata).rstrip(".")) == (
+        "CNAME", "strict.bing.com"
+    )
+    assert udp_query(dns_port, "dns.google", "A").header.rcode == 3
+    assert udp_query(dns_port, "use-application-dns.net", "A").header.rcode == 3
+
+    # 5. Tên miền được phép -> domain_query + thống kê Top tên miền & số lần bị chặn trên Dashboard
+    assert udp_query(dns_port, "khanacademy.org", "A").header.rcode == 0
+    wait_until(lambda: rig.blocks()["total_domains"] >= 2, 30)
+    top_doms = rig.A.get(f"/reports/children/{rig.child}/top?kind=domain").json()["items"]
+    assert any(item["subject"] == "khanacademy.org" for item in top_doms)
+
+    # 6. Xóa dữ liệu trẻ -> wipe_cache xóa cả cache DNS cục bộ
+    def _dns_cache_count():
+        with rig.dns.store._tx() as conn:
+            return conn.execute("SELECT COUNT(*) FROM dns_cache").fetchone()[0]
+
+    assert _dns_cache_count() >= 1
+    r = rig.A.post(f"/children/{rig.child}/data/delete",
+                   json={"password": PW}, headers=rig.ha)
+    assert r.status_code == 200
+    wait_until(lambda: _dns_cache_count() == 0, 30)

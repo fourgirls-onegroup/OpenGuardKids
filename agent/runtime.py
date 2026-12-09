@@ -48,7 +48,8 @@ def load_config(data_dir: Path) -> tuple[AgentConfig, dict]:
     try:
         cfg = AgentConfig(device_id=str(raw["device_id"]), child_id=str(raw["child_id"]),
                           device_key=key_from_b64(raw["device_key_b64"]), data_dir=data_dir,
-                          offset_hours=int(raw.get("offset_hours", 7)))
+                          offset_hours=int(raw.get("offset_hours", 7)),
+                          track_app_usage=bool(raw.get("track_app_usage", True)))
     except (KeyError, ValueError, TypeError) as e:
         raise ConfigError(f"config.json thiếu hoặc sai trường: {e!r}")
     opts = {"lock_mode": raw.get("lock_mode", "log"), "notify_mode": raw.get("notify_mode", "wts"),

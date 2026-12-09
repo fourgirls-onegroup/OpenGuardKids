@@ -30,6 +30,7 @@ class AgentConfig:
     data_dir: Path
     offset_hours: int = UTC_OFFSET_HOURS
     save_every_sec: float = 30.0
+    track_app_usage: bool = False
 
 # ---------------------------------------------------------------- tệp an toàn
 def _atomic_write(path: Path, text: str) -> None:
@@ -115,7 +116,8 @@ class AgentCore:
         self.enforcer = PolicyEnforcer(cfg.offset_hours)
         self.enforcer.restore_state(self._state.get("enforcer", {}))
         pm = ProcessManager(source, hasher, windir, {os.getpid()})
-        self.controller = AppController(pm, terminator, notifier, locker, cfg.offset_hours)
+        self.controller = AppController(pm, terminator, notifier, locker, cfg.offset_hours,
+                                        track_usage=cfg.track_app_usage)
         self.controller.import_group_used(self._state.get("group_used", {}))
         self.outbox = Outbox(cfg.data_dir / "outbox.jsonl")
 
@@ -291,5 +293,8 @@ class AgentCore:
                 f"| khóa={bool(v and v.lock)} | chính sách v{self.policy_version} | {extra}")
     
     def shutdown(self) -> None:
+        flushed = self.controller.flush_usage()
+        if flushed:
+            self._record(flushed, self.counter.now())
         self.save_state()
 

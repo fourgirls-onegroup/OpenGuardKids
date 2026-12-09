@@ -120,6 +120,8 @@ class App:
             self.post(ui.show_block, self, None, data)
         elif event == "app_blocked":
             self.post(ui.show_block, self, data.get("subject"), data)
+        elif event == "domain_blocked":
+            self.post(ui.show_block, self, data.get("subject"), data)
         elif event == "request_denied":
             self.icon.notify(data.get("reply") or "Ba/Mẹ chưa đồng ý lần này.", "OpenGuard Kids")
         elif event == "request_approved":

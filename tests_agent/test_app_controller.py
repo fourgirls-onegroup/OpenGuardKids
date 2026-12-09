@@ -128,3 +128,28 @@ def test_real_process_termination_checks_pid_and_start_time():
     finally:
         if child.poll() is None:
             child.kill()
+
+
+def test_app_usage_tracking_emits_start_and_stop_without_system_noise(tmp_path):
+    src, term, note, lock = FakeSource(), FakeTerminator(), FakeNotifier(), FakeLocker()
+    pm = ProcessManager(src, FileHasher(), r"C:\Windows", {1})
+    ac = AppController(pm, term, note, lock, track_usage=True)
+    ac.set_policy(make_doc(rules=[], budgets={}))
+
+    app_exe = exe(tmp_path, "scratch.exe", NOTE)
+    sys_exe = r"C:\Windows\System32\svchost.exe"
+    src.procs = [
+        ProcInfo(101, "scratch.exe", app_exe, 1000.0),
+        ProcInfo(102, "svchost.exe", sys_exe, 1000.0),
+        ProcInfo(103, "explorer.exe", r"C:\Windows\explorer.exe", 1000.0),
+    ]
+    reps = run(ac, 6)
+    events = [e for r in reps for e in r.events]
+    assert [(e.type, e.subject) for e in events] == [("app_start", "scratch.exe")]
+
+    # Khi ứng dụng đóng, phát app_stop kèm đúng số giây đã dùng
+    src.procs = [ProcInfo(102, "svchost.exe", sys_exe, 1000.0)]
+    reps2 = run(ac, 3, start=6)
+    stops = [e for r in reps2 for e in r.events if e.type == "app_stop"]
+    assert len(stops) == 1
+    assert stops[0].subject == "scratch.exe" and stops[0].duration_sec >= 4

@@ -6,13 +6,20 @@ from ogk.ogk_common.enums import EventType
 from ogk.ogk_common.schemas import PolicyDoc
 
 from agent.policy_enforcer import UTC_OFFSET_HOURS, Event, Verdict, to_local
-from agent.process_manager import Match, ProcessManager, ProcInfo
+from agent.process_manager import Match, ProcessManager, ProcInfo, is_protected
 
 SCAN_EVERY_SEC = 2.0          # quét tiến trình mỗi 2 giây
 LOCK_EVERY_SEC = 3.0          # đang khóa thì nhắc khóa lại mỗi 3 giây (trẻ đăng nhập lại là bị khóa tiếp)
 COOLDOWN_SEC = 30.0           # cùng một ứng dụng: chỉ ghi sự kiện / hiện thông báo 1 lần mỗi 30 giây
 LOCK_NOTICE_COOLDOWN = 600.0
 GRACE_NOTICE_COOLDOWN = 120.0
+USAGE_FLUSH_SEC = 60.0        # ghi app_stop định kỳ mỗi 60 giây hoạt động để báo cáo cập nhật sớm
+_IGNORED_SHELL_APPS = frozenset({
+    "explorer.exe", "conhost.exe", "taskhostw.exe", "searchhost.exe",
+    "sihost.exe", "ctfmon.exe", "shellexperiencehost.exe", "startmenuexperiencehost.exe",
+    "runtimebroker.exe", "applicationframehost.exe", "textinputhost.exe",
+    "pythonservice.exe", "lockapp.exe",
+})
 
 # ---------------------------------------------------------------- giao diện với hệ điều hành
 class Terminator(Protocol):
@@ -43,9 +50,11 @@ def safe_subject(name: str) -> str:
 # ---------------------------------------------------------------- bộ điều khiển
 class AppController:
     def __init__(self, pm: ProcessManager, terminator: Terminator, notifier: Notifier,
-                 locker: Locker, offset_hours: int = UTC_OFFSET_HOURS):
+                 locker: Locker, offset_hours: int = UTC_OFFSET_HOURS,
+                 track_usage: bool = False):
         self._pm, self._term, self._notifier, self._locker = pm, terminator, notifier, locker
         self._off = offset_hours
+        self._track_usage = track_usage
         self._doc: PolicyDoc | None = None
         self._t = 0.0                                   # đồng hồ nội bộ, cộng dồn từ 'dt'
         self._since_scan = SCAN_EVERY_SEC               # để lần đầu quét ngay
@@ -53,6 +62,7 @@ class AppController:
         self._first_scan = True
         self._last: dict[str, float] = {}               # chống lặp thông báo / sự kiện
         self._group_used: dict[tuple[str, str], float] = {}
+        self._active_apps: dict[str, float] = {}        # subject -> giây tích lũy chưa ghi app_stop
 
     def set_policy(self, doc: PolicyDoc | None) -> None:
         """Chỉ truyền vào chính sách ĐÃ qua verify_signed_policy."""
@@ -83,6 +93,7 @@ class AppController:
             self._notice(rep, "grace", "Đã hết giờ", verdict.message, GRACE_NOTICE_COOLDOWN)
 
         if verdict.lock:
+            self.flush_usage(rep.events)
             self._notice(rep, "lock:" + verdict.reason, "Máy đã khóa", verdict.message,
                          LOCK_NOTICE_COOLDOWN)
             if self._since_lock >= LOCK_EVERY_SEC:
@@ -96,6 +107,15 @@ class AppController:
             self._since_scan = 0.0
             self._enforce_apps(now_utc, active, elapsed, rep)
         return rep
+
+    def flush_usage(self, events: list[Event] | None = None) -> list[Event]:
+        """Xả các phiên ứng dụng đang theo dõi thành sự kiện ``app_stop`` (NT2: chỉ tên tệp + thời lượng)."""
+        out = events if events is not None else []
+        for app in list(self._active_apps):
+            sec = int(self._active_apps.pop(app))
+            if sec > 0:
+                out.append(Event(EventType.app_stop.value, app, min(sec, 86400)))
+        return out
 
     # ---- nội bộ ----
     def _day(self, now_utc: datetime) -> str:
@@ -128,6 +148,7 @@ class AppController:
         for k in sorted(self._group_used)[:-14]:
             del self._group_used[k]
 
+        killed_pids: set[int] = set()
         for m in scan.matches:
             if m.rule.action == "block":
                 msg = (f"Ba/Mẹ đã chặn ứng dụng “{m.rule.name}”. "
@@ -143,6 +164,7 @@ class AppController:
 
             result = self._term.terminate(m.proc)
             if result == "killed":
+                killed_pids.add(m.proc.pid)
                 rep.killed.append(m)
                 subject = safe_subject(m.rule.name)
                 if self._due("evt:" + subject, COOLDOWN_SEC):
@@ -151,6 +173,40 @@ class AppController:
             elif result == "denied":
                 rep.failed.append(m)                    # không đủ quyền: để bước 7 xử lý/ghi nhật ký
             # 'gone' (đã tắt trước đó) và 'mismatch' (pid đã bị tái dùng): bỏ qua, không làm gì
+
+        if self._track_usage:
+            self._record_app_usage(active, credit, killed_pids, rep)
+
+    def _record_app_usage(self, active: bool, credit: float, killed_pids: set[int], rep: StepReport) -> None:
+        """Ghi nhận app_start / app_stop cho báo cáo phụ huynh & trẻ (F3/NT2: chỉ tên ứng dụng + thời lượng)."""
+        seen: set[str] = set()
+        for proc in self._pm._source.list():
+            if proc.pid in killed_pids or is_protected(proc, self._pm._windir, self._pm._own):
+                continue
+            subj = safe_subject(proc.name)
+            if subj in _IGNORED_SHELL_APPS or subj == "unknown":
+                continue
+            seen.add(subj)
+
+        for app in list(self._active_apps):
+            if app not in seen:
+                sec = int(self._active_apps.pop(app))
+                if sec > 0:
+                    rep.events.append(Event(EventType.app_stop.value, app, min(sec, 86400)))
+
+        if not active:
+            return
+
+        for app in sorted(seen):
+            if app not in self._active_apps:
+                self._active_apps[app] = 0.0
+                rep.events.append(Event(EventType.app_start.value, app, 0))
+            if credit > 0:
+                self._active_apps[app] += credit
+                if self._active_apps[app] >= USAGE_FLUSH_SEC:
+                    flushed = int(self._active_apps[app])
+                    self._active_apps[app] -= flushed
+                    rep.events.append(Event(EventType.app_stop.value, app, min(flushed, 86400)))
 
 # ---------------------------------------------------------------- bản thật
 class PsutilTerminator:
