@@ -21,18 +21,18 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 
 | Trường dữ liệu | Vị trí lưu trữ | Mục đích sử dụng | Thời hạn lưu | Ai xem được | Cơ chế bảo vệ |
 |---|---|---|---|---|---|
-| `parent.email` | Server (`parent`) | Đăng nhập và định danh tài khoản phụ huynh | Tới khi xóa tài khoản | Phụ huynh sở hữu, Admin | Không chia sẻ ra ngoài |
-| `parent.pw_hash` | Server (`parent`) | Xác thực mật khẩu phụ huynh | Tới khi xóa tài khoản | Không ai đọc được | Băm Argon2id |
+| `parent.email` | Server (`parent`) | Đăng nhập, định danh phụ huynh và xác thực gỡ cài đặt hợp pháp | Tới khi xóa tài khoản | Phụ huynh sở hữu, Admin | Không chia sẻ ra ngoài |
+| `parent.pw_hash` | Server (`parent`) | Xác thực mật khẩu phụ huynh | Tới khi xóa tài khoản | Không ai đọc được | Băm **Argon2id** |
 | `session.token_hash`, `session.csrf` | Server (`session`) | Duy trì phiên đăng nhập 12 giờ và chống CSRF | 12 giờ (tự xóa khi hết hạn/đăng xuất) | Chỉ máy chủ xác thực | `token_hash` (SHA-256), `csrf` mã hóa **AES-GCM**; cookie `HttpOnly, Secure, SameSite=Lax` |
 | `child.display_name`, `child.birth_year` | Server (`child`) | Hiển thị tên bé trên Dashboard và áp mặc định độ tuổi (6–11) | Tới khi phụ huynh xóa hồ sơ bé | Phụ huynh sở hữu | `display_name` mã hóa **AES-GCM** |
-| `device.name`, `device.fingerprint_hash` | Server (`device`) | Nhận diện máy tính của bé khi ghép đôi và hiển thị trạng thái | Tới khi gỡ thiết bị | Phụ huynh sở hữu | `name` mã hóa **AES-GCM**; `fingerprint` băm một chiều (SHA-256) |
+| `device.name`, `device.fingerprint_hash` | Server (`device`) | Nhận diện máy tính của bé khi ghép đôi và hiển thị trạng thái | Tới khi gỡ thiết bị | Phụ huynh sở hữu | `name` mã hóa **AES-GCM**; `fingerprint` băm SHA-256 |
 | `pairing_code.code_hash` | Server (`pairing_code`) | Ghép đôi lần đầu & ghi nhận sự đồng ý của cha mẹ (NĐ 13/2023) | Tối đa 10 phút, dùng 1 lần | Chỉ máy chủ đối chiếu | Băm SHA-256, tự dọn khi hết hạn |
-| `refresh_token.token_hash` | Server (`refresh_token`) | Làm mới access token thiết bị (access 15 phút, refresh 30 ngày) | 30 ngày hoặc tới khi gỡ máy | Chỉ máy chủ đối chiếu | Băm SHA-256; hỗ trợ thu hồi tức thì |
-| `event.ts`, `event.device_id`, `event.child_id`, `event.type`, `event.subject`, `event.duration_sec`, `event.policy_id` | Server (`event`) & hàng đợi tạm `outbox.jsonl` | Tính thời lượng dùng máy, Top 10 ứng dụng, Top 10 tên miền cấp hai, thống kê số lần bị chặn | **90 ngày** (tác vụ `purge_old` tự xóa; xóa ngay khi phụ huynh bấm nút Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** (NT5) | Chống URL đầy đủ ngay tại schema (`EventIn.no_url`); ACL `SYSTEM/Administrators` trên máy trẻ |
-| `child_request.kind`, `subject`, `minutes`, `note`, `reason`, `status`, `client_uid`, `decided_at` | Server (`child_request`) & `requests.json` cục bộ | Hỗ trợ trẻ xin thêm giờ hoặc báo chặn nhầm và nhận phản hồi từ phụ huynh (NT3) | **90 ngày** (xóa đồng thời khi phụ huynh bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** | `note` (lời trẻ) và `reason` (lời phụ huynh) mã hóa **AES-GCM** trên server; không lưu `note` vào nhật ký kiểm toán |
-| `audit_log` (`ts`, `actor_type`, `actor_id`, `ip`, `action`, `target`, `old_json`, `new_json`) | Server (`audit_log`) | Trách nhiệm giải trình mọi thay đổi chính sách/lệnh/xóa dữ liệu | Theo vòng đời tài khoản (không chứa nội dung nhạy cảm của trẻ) | Phụ huynh thấy đầy đủ; **trẻ thấy nội dung thay đổi luật (ẩn trường `ip`)** (NT5) | Chống chỉnh sửa/xóa từ bên ngoài |
-| `link.json` (`access_token`, `refresh_token`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Xác thực agent đồng bộ với server | Tới khi gỡ thiết bị | Chỉ dịch vụ `LocalSystem` & `Administrators` | Mã hóa **Windows DPAPI** (`LocalMachine`) + NTFS ACL |
-| `openguard_dns.sqlite3` (`dns_cache`, `event_queue`, `policy_state`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Lưu bản sao chính sách, cache câu trả lời DNS (theo TTL), đệm sự kiện ngoại tuyến | Cache hết hạn theo TTL (60–3600s); xóa ngay qua lệnh `wipe_cache` | Chỉ dịch vụ `LocalSystem` & `Administrators` | NTFS ACL + kiểm tra ràng buộc `subject` cấp hai |
+| `refresh_token.token_hash` | Server (`refresh_token`) | Làm mới access token thiết bị (access 15 phút, refresh 30 ngày) | 30 ngày hoặc tới khi gỡ/uninstall máy | Chỉ máy chủ đối chiếu | Băm SHA-256; thu hồi tức thì khi gỡ máy |
+| `event.ts`, `event.device_id`, `event.child_id`, `event.type`, `event.subject`, `event.duration_sec`, `event.policy_id` | Server (`event`) & hàng đợi tạm `outbox.jsonl` | Tính thời lượng dùng máy, Top 10 ứng dụng, Top 10 tên miền cấp hai, thống kê số lần bị chặn | **90 ngày** (tác vụ `purge_old` tự xóa; xóa ngay khi bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** (NT5) | Chống URL đầy đủ ngay tại schema (`EventIn.no_url`); ACL `SYSTEM/Administrators` trên máy trẻ |
+| `child_request.kind`, `subject`, `minutes`, `note`, `reason`, `status`, `client_uid`, `decided_at` | Server (`child_request`) & `requests.json` cục bộ | Hỗ trợ trẻ xin thêm giờ hoặc báo chặn nhầm và nhận phản hồi từ phụ huynh (NT3) | **90 ngày** (xóa đồng thời khi bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** | `note` và `reason` mã hóa **AES-GCM** trên server; không lưu `note` vào `audit_log` |
+| `audit_log` (`ts`, `actor_type`, `actor_id`, `ip`, `action`, `target`, `old_json`, `new_json`) | Server (`audit_log`) | Trách nhiệm giải trình mọi thay đổi chính sách, lệnh, gỡ thiết bị (`device_uninstall`), xóa dữ liệu | Theo vòng đời tài khoản (không chứa nội dung nhạy cảm của trẻ) | Phụ huynh thấy đầy đủ; **trẻ thấy nội dung thay đổi luật (ẩn trường `ip`)** (NT5) | Trigger SQLite chống sửa/xóa từ bên ngoài |
+| `link.json` (`access_token`, `refresh_token`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Xác thực agent đồng bộ với server | Tới khi gỡ thiết bị / chạy `agent.uninstall` | Chỉ dịch vụ `LocalSystem` & `Administrators` | Mã hóa **Windows DPAPI** (`LocalMachine`) + NTFS ACL |
+| `openguard_dns.sqlite3` (`dns_cache`, `event_queue`, `policy_state`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Lưu bản sao chính sách, cache câu trả lời DNS (theo TTL), đệm sự kiện ngoại tuyến | Cache hết hạn theo TTL (5–3600s); xóa ngay qua `wipe_cache` | Chỉ dịch vụ `LocalSystem` & `Administrators` | NTFS ACL + kiểm tra `subject` tên miền cấp hai |
 
 ---
 
@@ -40,7 +40,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 
 1. **Sự đồng ý của cha mẹ (Điều 20, Nghị định 13/2023/NĐ-CP):** Chỉ có hiệu lực khi phụ huynh chủ động tạo mã ghép đôi 8 ký tự (sống 10 phút) trên Dashboard và nhập vào bước cài đặt máy trẻ.
 2. **Tự động hủy dữ liệu sau 90 ngày:** Tác vụ nền `server/app/services/retention.py` (`purge_old`) định kỳ xóa các `event`, `child_request`, `command` quá 90 ngày cùng các `session`, `pairing_code`, `refresh_token` đã hết hạn.
-3. **Nút "Xóa toàn bộ dữ liệu của con tôi":** Khi phụ huynh xác nhận bằng mật khẩu trên Dashboard (`POST /children/{child_id}/data/delete`), hệ thống xóa ngay toàn bộ dữ liệu hoạt động và yêu cầu của bé trên Server, đồng thời gửi lệnh `wipe_cache` qua WebSocket (và hàng đợi heartbeat nếu máy đang tắt) để xóa `outbox.jsonl`, `requests.json`, `ViewCache`, `last_block` và bảng `dns_cache` trên máy của trẻ.
+3. **Nút "Xóa toàn bộ dữ liệu của con tôi":** Khi phụ huynh xác nhận bằng mật khẩu (`POST /children/{child_id}/data/delete`), hệ thống xóa ngay toàn bộ dữ liệu hoạt động và yêu cầu của bé trên Server, đồng thời gửi lệnh `wipe_cache` qua WebSocket (và heartbeat nếu máy đang tắt) để xóa `outbox.jsonl`, `requests.json`, `ViewCache`, `last_block` và bảng `dns_cache` trên máy trẻ.
 
 ---
 
@@ -49,7 +49,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 > **Chào em! Đây là phần giải thích đơn giản để em biết OpenGuard Kids đang làm gì trên máy tính của mình.**
 
 ### Máy tính có ghi nhớ những gì về em?
-- **Tên ứng dụng em mở** (ví dụ: phần mềm học Scratch, trình duyệt Chrome) và **em dùng bao lâu** để giúp em nhớ nghỉ mắt và không dùng quá giờ.
+- **Tên ứng dụng em mở** (ví dụ: phần mềm học Scratch, trình duyệt Chrome) và **em dùng bao lâu** để giúp em nhớ nghỉ mắt (cứ 20 phút nhìn xa 20 giây) và không dùng quá giờ.
 - **Tên trang web chính** (ví dụ: `khanacademy.org`) để bảo vệ em khỏi các trang web có hại cho lứa tuổi.
 - **Lời nhắn em gửi cho Ba/Mẹ** khi em bấm nút *"Xin thêm giờ"* hoặc *"Em nghĩ trang này bị chặn nhầm"*.
 

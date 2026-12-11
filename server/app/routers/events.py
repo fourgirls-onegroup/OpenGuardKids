@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from ogk.ogk_common.schemas import EventBatch
+from agent.ogk_common.schemas import EventBatch
 
 from ..audit import write_audit
 from ..db import get_db

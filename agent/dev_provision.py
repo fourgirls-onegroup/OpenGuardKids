@@ -7,8 +7,8 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ogk.ogk_common.schemas import AppRule, PolicyDoc
-from ogk.ogk_common.signing import device_key, sign
+from agent.ogk_common.schemas import AppRule, PolicyDoc
+from agent.ogk_common.signing import device_key, sign
 from agent.runtime import default_data_dir
 
 def main(argv=None) -> int:

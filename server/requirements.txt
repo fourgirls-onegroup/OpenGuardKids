@@ -1,0 +1,8 @@
+# Python >= 3.11 (OGK-Server)
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0
+pydantic>=2
+argon2-cffi
+cryptography
+PyJWT

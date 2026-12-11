@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable, Protocol
 
-from ogk.ogk_common.signing import verify
+from agent.ogk_common.signing import verify
 
 from agent.app_controller import (AppController, Locker, Notifier, StepReport, Terminator,
                                   safe_subject)

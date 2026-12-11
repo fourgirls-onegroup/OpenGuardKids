@@ -9,7 +9,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from ogk.ogk_common.schemas import HeartbeatIn
+from agent.ogk_common.schemas import HeartbeatIn
 
 from ..audit import write_audit
 from ..db import SessionLocal, get_db

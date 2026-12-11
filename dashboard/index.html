@@ -92,6 +92,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
 .tw{overflow-x:auto}.code{font:700 2rem/1.2 Consolas,monospace;letter-spacing:.2em;color:var(--pri)}
 .note{background:var(--soft);padding:10px 14px;border-radius:10px;font-size:.9rem}
 .child .edit{display:none}
+.childOnly{display:none}.child .childOnly{display:block}
 #login{max-width:380px;margin:70px auto;padding:30px;border:1px solid var(--line);border-radius:16px}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 20px;border-radius:12px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;z-index:20}#toast.show{opacity:1}
 .stack>*{margin-bottom:22px}.g11{display:grid;grid-template-columns:1fr 1fr;gap:22px}
@@ -161,6 +162,26 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <div class="grid2">
     <div class="card"><div class="ch"><h3>Thời gian sử dụng (phút)</h3><div class="seg"><button id="cD" class="on">Theo ngày</button><button id="cW">Theo tuần</button></div></div><div class="cb"><div class="chart" id="chart"></div></div></div>
     <div class="card"><div class="ch"><h3>Top 10 tên miền</h3></div><div class="cb" id="topDom"></div></div>
+  </div>
+  <div class="card childOnly" style="margin-top:22px">
+    <div class="ch"><div><h3>Ứng dụng này ghi nhận gì về em?</h3><p>Giải thích đơn giản dành cho em (minh bạch NT1, NT2, NT5, NT6)</p></div></div>
+    <div class="cb">
+      <div class="g11">
+        <div>
+          <h4 class="h4">✔ Máy tính có ghi nhớ:</h4>
+          <p>• Tên ứng dụng em mở và em dùng bao lâu</p>
+          <p>• Tên trang web chính (không lưu địa chỉ chi tiết)</p>
+          <p>• Lời nhắn khi em xin thêm giờ hoặc báo chặn nhầm</p>
+        </div>
+        <div>
+          <h4 class="h4">✘ Máy tính KHÔNG ghi:</h4>
+          <p>• Tin nhắn, email, bài làm hay những chữ em gõ</p>
+          <p>• Ảnh chụp màn hình hay tiêu đề cửa sổ</p>
+          <p>• Trang trường học &amp; Tổng đài bảo vệ trẻ em 111 luôn mở được</p>
+        </div>
+      </div>
+      <p class="note" style="margin-top:10px">Mẹo bảo vệ mắt (20-20-20): Mỗi 20 phút dùng máy, em hãy nhìn ra xa 6 mét trong 20 giây để mắt được nghỉ ngơi nhé! Cần giúp đỡ khẩn cấp, hãy gọi miễn phí <b>111</b>.</p>
+    </div>
   </div>
   <div class="row edit" style="margin-top:22px"><button class="bad" id="wipe">Xóa toàn bộ dữ liệu của con tôi</button></div>
   <div id="wipeBox" class="note edit" hidden>Việc này xóa dữ liệu trên máy chủ và trong bộ nhớ đệm của máy bé, không hoàn tác được. Nhập lại mật khẩu để xác nhận:

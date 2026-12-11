@@ -1,10 +1,10 @@
 # Hướng dẫn cài đặt và vận hành OGK-Agent (Windows Service)
 
-Tài liệu này mô tả cách cài đặt, khóa quyền truy cập cục bộ (ACL), cấu hình DNS và gỡ cài đặt an toàn cho `OGK-Agent` trên Windows 10/11 (x64).
+Tài liệu này mô tả cách cài đặt, khóa quyền truy cập cục bộ (ACL), cấu hình DNS và gỡ cài đặt hợp pháp cho `OGK-Agent` trên Windows 10/11 (x64).
 
 ## 1. Thành phần trong thư mục `/agent`
 
-| Tệp | Chức năng |
+| Đường dẫn | Chức năng |
 |---|---|
 | `service.py` | Điểm vào Windows Service (`OpenGuardKidsAgent`, chạy dưới `LocalSystem`) và chế độ `debug` |
 | `runtime.py` | Nạp `config.json`, khởi tạo `AgentCore`, vòng lặp 1 giây, chế độ khóa an toàn (`log`/`wts`) |
@@ -12,10 +12,13 @@ Tài liệu này mô tả cách cài đặt, khóa quyền truy cập cục bộ
 | `screen_time.py` | Đếm thời gian thực bằng `time.monotonic()`, phát hiện chỉnh đồng hồ hệ thống |
 | `policy_enforcer.py` | Áp lịch tuần 7×48, hạn mức ngày thường/cuối tuần, cảnh báo 10/5/1p + ân hạn 60s |
 | `process_manager.py`, `app_controller.py` | Quét tiến trình + đối chiếu SHA-256, ngân sách nhóm ứng dụng, ghi nhận `app_start`/`app_stop` |
-| `dns_bridge.py` | Tích hợp `dns_proxy` (127.0.0.1:53) với chính sách server, SafeSearch, DoH, NT4/NT6 |
+| `dns_bridge.py`, `dns_proxy/` | DNS Proxy cục bộ `127.0.0.1:53`, SafeSearch, DoH canary, SQLite cache, DPAPI |
+| `tray/` | Giao diện khay hệ thống cho trẻ (`python -m agent.tray.main`) |
+| `ogk_common/` | Hợp đồng dữ liệu dùng chung (`schemas.py`, `enums.py`, `signing.py`, `constants.py`) |
+| `data/`, `examples/`, `scripts/` | Bộ 200+60 tên miền mẫu, chính sách mẫu, script kiểm tra & đo hiệu năng M4 |
 | `integration.py`, `sync_client.py` | Kết nối IPC, bảo vệ token `link.json` bằng DPAPI, đồng bộ HTTP/WebSocket |
 | `ipc_server.py`, `ipc_api.py` | Giao tiếp Named Pipe với Tray UI (chỉ đọc và tạo yêu cầu, có giới hạn tần suất) |
-| `pair.py` | Công cụ ghép đôi bằng mã 8 ký tự (hạn 10 phút) |
+| `pair.py`, `uninstall.py` | Ghép đôi bằng mã 8 ký tự và gỡ cài đặt hợp pháp có xác thực mật khẩu phụ huynh (F4) |
 | `requirements.txt` | Danh sách gói Python cho máy trẻ |
 
 ## 2. Cài đặt trên máy Windows sạch
@@ -66,8 +69,13 @@ ipconfig /flushdns
 | `OGK_DNS_PORT` | `53` | Cổng lắng nghe của DNS Proxy (cổng 53 cần Administrator/LocalSystem) |
 | `OGK_DNS_UPSTREAM` | `1.1.1.1` | Máy chủ DNS upstream (chỉ nhận địa chỉ IP literal, hỗ trợ `IP:port`) |
 
-## 5. Gỡ cài đặt và khôi phục
+## 5. Gỡ cài đặt hợp pháp và khôi phục
 
+Sử dụng quy trình gỡ hợp pháp (xác thực mật khẩu phụ huynh và ghi vào nhật ký kiểm toán `device_uninstall`):
+```powershell
+python -m agent.uninstall --restore-dns "Wi-Fi"
+```
+Hoặc thao tác thủ công bằng quyền Administrator:
 ```powershell
 net stop OpenGuardKidsAgent
 python agent\service.py remove

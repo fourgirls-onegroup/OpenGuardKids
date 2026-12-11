@@ -3,8 +3,8 @@ from datetime import datetime, timezone
 
 from pydantic import ValidationError
 
-from ogk.ogk_common.schemas import PolicyDoc
-from ogk.ogk_common.signing import verify
+from agent.ogk_common.schemas import PolicyDoc
+from agent.ogk_common.signing import verify
 
 class PolicyError(Exception):
     """Gốc của mọi lỗi kiểm tra chính sách."""

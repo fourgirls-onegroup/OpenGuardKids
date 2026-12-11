@@ -4,9 +4,9 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ogk.ogk_common.constants import MANDATORY_EXEMPT_DOMAINS
-from ogk.ogk_common.enums import Category
-from ogk.ogk_common.schemas import PolicyBody, PolicyDoc
+from agent.ogk_common.constants import MANDATORY_EXEMPT_DOMAINS
+from agent.ogk_common.enums import Category
+from agent.ogk_common.schemas import PolicyBody, PolicyDoc
 
 from ..models import Policy
 

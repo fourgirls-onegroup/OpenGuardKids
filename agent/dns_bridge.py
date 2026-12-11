@@ -7,15 +7,15 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from dns_proxy.config import DEFAULT_DOH_ENDPOINTS, DEFAULT_SAFE_SEARCH_MAPPINGS, DNSProxyConfig
-from dns_proxy.filter import DomainFilter
-from dns_proxy.policy import PolicyManager, PolicySnapshot
-from dns_proxy.server import DNSProxyServer
-from dns_proxy.storage import SQLiteStore
-from ogk.ogk_common.constants import MANDATORY_EXEMPT_DOMAINS
-from ogk.ogk_common.schemas import PolicyDoc
+from agent.dns_proxy.config import DEFAULT_DOH_ENDPOINTS, DEFAULT_SAFE_SEARCH_MAPPINGS, DNSProxyConfig
+from agent.dns_proxy.filter import DomainFilter
+from agent.dns_proxy.policy import PolicyManager, PolicySnapshot
+from agent.dns_proxy.server import DNSProxyServer
+from agent.dns_proxy.storage import SQLiteStore
+from agent.ogk_common.constants import MANDATORY_EXEMPT_DOMAINS
+from agent.ogk_common.schemas import PolicyDoc
 
-DEFAULT_SEED_PATH = Path(__file__).resolve().parent.parent / "data" / "seed_domains.json"
+DEFAULT_SEED_PATH = Path(__file__).resolve().parent / "data" / "seed_domains.json"
 
 _BLOCK_REASONS = {
     "doh_endpoint": ("Hệ thống", "Hệ thống chặn dịch vụ DNS ẩn danh (DoH) để giữ lớp bảo vệ duyệt web an toàn"),

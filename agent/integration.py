@@ -15,7 +15,7 @@ DEFAULT_TRAY_MISSING_STOP_SEC = 120
 
 def _token_protector():
     try:
-        from dns_proxy.secrets_protect import default_protector
+        from agent.dns_proxy.secrets_protect import default_protector
         return default_protector()
     except Exception:
         return None
@@ -26,7 +26,7 @@ def _protect_token(val: str) -> str:
     if prot is None or prot.scheme == "plaintext":
         return val
     try:
-        from dns_proxy.secrets_protect import is_protected, protect_text
+        from agent.dns_proxy.secrets_protect import is_protected, protect_text
         return val if is_protected(val) else protect_text(val, prot)
     except Exception:
         return val
@@ -39,7 +39,7 @@ def _unprotect_token(val: str) -> tuple[str, bool]:
     if prot is None:
         return val, False
     try:
-        from dns_proxy.secrets_protect import is_protected, unprotect_text
+        from agent.dns_proxy.secrets_protect import is_protected, unprotect_text
         if not is_protected(val):
             return val, prot.scheme != "plaintext"
         return unprotect_text(val, prot)
@@ -155,7 +155,7 @@ def _start_dns(core, api, data_dir: Path, link: dict | None, log):
         return None
     try:
         from agent.dns_bridge import DnsBridge
-        from dns_proxy.config import parse_upstream
+        from agent.dns_proxy.config import parse_upstream
     except ImportError:
         log.info("Chưa có dnslib/dns_proxy: bỏ qua DNS Proxy")
         return None

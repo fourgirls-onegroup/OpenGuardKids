@@ -5,8 +5,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ogk.ogk_common.schemas import PolicyBody
-from ogk.ogk_common.signing import device_key, sign
+from agent.ogk_common.schemas import PolicyBody
+from agent.ogk_common.signing import device_key, sign
 
 from ..audit import write_audit
 from ..config import policy_master

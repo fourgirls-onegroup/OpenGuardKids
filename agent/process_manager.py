@@ -4,7 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from ogk.ogk_common.schemas import AppRule
+from agent.ogk_common.schemas import AppRule
 
 ACTION_RANK = {"allow": 0, "budget": 1, "block": 2}     # luật nghiêm hơn thắng
 MAX_HASH_BYTES = 512 * 1024 * 1024                      # file quá lớn thì bỏ qua, không băm

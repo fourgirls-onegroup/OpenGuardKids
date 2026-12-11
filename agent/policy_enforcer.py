@@ -2,8 +2,8 @@ import math
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from ogk.ogk_common.schemas import PolicyDoc
-from ogk.ogk_common.enums import EventType
+from agent.ogk_common.schemas import PolicyDoc
+from agent.ogk_common.enums import EventType
 UTC_OFFSET_HOURS = 7          # phải trùng với ScreenTimeCounter và báo cáo của server
 SLOT_SEC = 30 * 60
 SLOTS_PER_DAY = 48

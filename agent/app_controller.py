@@ -2,8 +2,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Protocol
 
-from ogk.ogk_common.enums import EventType
-from ogk.ogk_common.schemas import PolicyDoc
+from agent.ogk_common.enums import EventType
+from agent.ogk_common.schemas import PolicyDoc
 
 from agent.policy_enforcer import UTC_OFFSET_HOURS, Event, Verdict, to_local
 from agent.process_manager import Match, ProcessManager, ProcInfo, is_protected

@@ -4,10 +4,10 @@ from ..models import AuditLog
 from ..timeutil import iso_z
 
 CHILD_VISIBLE = {"policy_update", "policy_reset", "command_create",
-                 "device_enrolled", "device_revoked", "data_delete",
+                 "device_enrolled", "device_revoked", "device_uninstall", "data_delete",
                  "request_created", "request_decided"}
 PARENT_ONLY = {"child_created", "code_created", "clock_skew",
-               "refresh_reuse_detected", "data_delete_denied", "tray_hidden"}
+               "refresh_reuse_detected", "data_delete_denied", "device_uninstall_denied", "tray_hidden"}
 
 POLICY_LABELS = [
     ("schedule", "Lịch cho phép dùng máy thay đổi"),
@@ -58,6 +58,10 @@ def summarize(action: str, old, new) -> str:
         return f"Ghép đôi thiết bị mới: {(new or {}).get('device_name', '')}".strip()
     if action == "device_revoked":
         return "Gỡ một thiết bị"
+    if action == "device_uninstall":
+        return f"Gỡ cài đặt hợp pháp thiết bị: {(new or {}).get('device_name', '')}".strip()
+    if action == "device_uninstall_denied":
+        return "Nhập sai thông tin phụ huynh khi gỡ cài đặt"
     if action == "request_created":
         n = new or {}
         if n.get("kind") == "more_time":

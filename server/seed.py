@@ -8,7 +8,7 @@ from datetime import datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
-from ogk.ogk_common.schemas import PolicyBody
+from agent.ogk_common.schemas import PolicyBody
 
 from .app.audit import redact
 from .app.config import settings

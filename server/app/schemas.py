@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from ogk.ogk_common.schemas import PolicyBody
+from agent.ogk_common.schemas import PolicyBody
 
 
 EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
@@ -56,3 +56,8 @@ class CommandCreateIn(BaseModel):
 
 class DeleteDataIn(BaseModel):
     password: str = Field(max_length=128)    # phải nhập lại mật khẩu mới được xóa
+
+
+class UninstallIn(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=128)    # xác thực mật khẩu phụ huynh trước khi gỡ hợp pháp (F4)

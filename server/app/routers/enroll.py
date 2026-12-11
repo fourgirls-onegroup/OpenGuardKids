@@ -6,16 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from ogk.ogk_common.signing import device_key
+from agent.ogk_common.signing import device_key
 
 from ..audit import write_audit
 from ..config import policy_master
 from ..db import get_db
 from ..deps import Principal, current_device, current_parent, scoped_child, scoped_device
-from ..models import Device, PairingCode, RefreshToken, utcnow
-from ..ratelimit import redeem_limiter, refresh_limiter
-from ..schemas import CodeIn, RedeemIn, RefreshIn
-from ..security import create_access_token, new_pairing_code, new_token, sha256
+from ..models import Child, Device, PairingCode, Parent, RefreshToken, utcnow
+from ..ratelimit import redeem_limiter, refresh_limiter, sensitive_limiter
+from ..schemas import CodeIn, RedeemIn, RefreshIn, UninstallIn
+from ..security import DUMMY_HASH, create_access_token, new_pairing_code, new_token, sha256, verify_pw
 
 router = APIRouter(prefix="/enroll", tags=["enroll"])
 
@@ -123,3 +123,33 @@ async def revoke_device(device_id: str, request: Request,
 def whoami(who: Principal = Depends(current_device)):
     """Endpoint thử cho thiết bị: kiểm tra token hoạt động."""
     return {"device_id": who.id, "child_id": who.child_id}
+
+
+def _uninstall_device(body: UninstallIn, request: Request, who: Principal, db: Session) -> str:
+    dev = db.get(Device, who.id)
+    child = db.get(Child, who.child_id) if who.child_id else None
+    parent = db.get(Parent, child.parent_id) if child else None
+    email_ok = bool(parent and body.email.strip().lower() == parent.email)
+    pw_ok = verify_pw(body.password, parent.pw_hash if parent else DUMMY_HASH)
+    if not (dev and not dev.revoked and email_ok and pw_ok):
+        write_audit(db, request, who, "device_uninstall_denied", who.id)
+        db.commit()
+        raise HTTPException(403, "Email hoặc mật khẩu phụ huynh không đúng")
+
+    dev.revoked = True
+    db.execute(update(RefreshToken).where(RefreshToken.device_id == dev.id)
+               .values(revoked=True))
+    write_audit(db, request, Principal("parent", parent.id), "device_uninstall", dev.id,
+                new={"child_id": dev.child_id, "device_name": dev.name})
+    db.commit()
+    return dev.id
+
+
+@router.post("/uninstall", dependencies=[Depends(sensitive_limiter)])
+async def uninstall_device(body: UninstallIn, request: Request,
+                           who: Principal = Depends(current_device),
+                           db: Session = Depends(get_db)):
+    """F4: Gỡ cài đặt hợp pháp trên máy trẻ sau khi xác thực email/mật khẩu phụ huynh."""
+    dev_id = await run_in_threadpool(_uninstall_device, body, request, who, db)
+    await hub.kick(dev_id)
+    return {"status": "uninstalled", "device_id": dev_id}
