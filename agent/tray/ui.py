@@ -32,10 +32,15 @@ def _top(app, title, w=460, h=300):
 
 
 def show_warning(app, minutes: int):
-    win = _top(app, "Sắp hết giờ", 420, 180)
-    tk.Label(win, text=f"Còn {minutes} phút nữa là hết giờ dùng máy.", font=BIG, wraplength=380).pack(pady=20)
-    tk.Label(win, text="Em hãy lưu bài nhé!", font=FONT).pack()
-    ttk.Button(win, text="Em biết rồi", command=win.destroy).pack(pady=15)
+    win = _top(app, "Nhắc nhở thời gian", 460, 210)
+    tk.Label(win, text=f"Em còn {minutes} phút sử dụng máy tính", font=BIG, wraplength=420).pack(pady=16)
+    sub = (
+        "Máy sắp khóa rồi! Em hãy lưu lại việc đang làm và chuẩn bị nghỉ ngơi nhé."
+        if minutes <= 1
+        else "Hãy sắp xếp hoàn thành việc đang làm nhé!\nNếu cần thêm giờ, em có thể bấm 'Xin thêm giờ'."
+    )
+    tk.Label(win, text=sub, font=FONT, wraplength=420, justify="center").pack(pady=4)
+    ttk.Button(win, text="Em biết rồi", command=win.destroy).pack(pady=14)
     win.after(30000, lambda: win.winfo_exists() and win.destroy())
 
 
@@ -55,10 +60,11 @@ def show_eye_break(app):
 
 
 def show_grace(app, seconds: int):
-    win = _top(app, "Lưu bài của em", 420, 200)
+    win = _top(app, "Chuẩn bị khóa máy", 440, 200)
     lbl = tk.Label(win, font=("Segoe UI", 30, "bold"))
     lbl.pack(pady=15)
-    tk.Label(win, text="Hãy lưu bài của em. Máy sắp khóa.", font=FONT).pack()
+    tk.Label(win, text="Đã hết giờ dùng máy. Em hãy lưu lại việc đang làm nhé, máy sắp khóa.",
+             font=FONT, wraplength=400, justify="center").pack()
 
     def tick(left):
         if not win.winfo_exists():

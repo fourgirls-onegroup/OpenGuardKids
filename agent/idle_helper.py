@@ -36,16 +36,32 @@ def windows_session_id() -> int:
         raise OSError("ProcessIdToSessionId thất bại")
     return int(sid.value)
 
-def make_packet(seq: int, idle: float, session: int) -> bytes:
-    return json.dumps({"v": 1, "seq": seq, "idle": round(idle, 3), "session": session}).encode("utf-8")
+def windows_foreground_pid() -> int | None:
+    """Lấy PID của cửa sổ đang hoạt động (NT2: chỉ lấy PID/tên ứng dụng, KHÔNG đọc tiêu đề cửa sổ)."""
+    import ctypes
+    from ctypes import wintypes
+    hwnd = ctypes.windll.user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    pid = wintypes.DWORD(0)
+    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return int(pid.value) or None
 
-def run(send, get_idle, get_session, sleep=time.sleep, should_stop=lambda: False, interval: float = 1.0) -> int:
+def make_packet(seq: int, idle: float, session: int, fg_pid: int | None = None) -> bytes:
+    payload = {"v": 1, "seq": seq, "idle": round(idle, 3), "session": session}
+    if fg_pid is not None:
+        payload["fg_pid"] = int(fg_pid)
+    return json.dumps(payload).encode("utf-8")
+
+def run(send, get_idle, get_session, sleep=time.sleep, should_stop=lambda: False,
+        interval: float = 1.0, get_fg_pid=None) -> int:
     """Vòng lặp gửi báo cáo. Một lần gửi lỗi không làm chương trình dừng."""
     seq = sent = 0
     while not should_stop():
         seq += 1
         try:
-            send(make_packet(seq, get_idle(), get_session()))
+            fg = get_fg_pid() if get_fg_pid is not None else None
+            send(make_packet(seq, get_idle(), get_session(), fg_pid=fg))
             sent += 1
         except Exception as e:
             if seq <= 3 or seq % 60 == 0:
@@ -63,7 +79,8 @@ def main(argv=None) -> int:
         return 0
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        run(lambda b: sock.sendto(b, (IDLE_HOST, args.port)), windows_idle_sec, windows_session_id)
+        run(lambda b: sock.sendto(b, (IDLE_HOST, args.port)),
+            windows_idle_sec, windows_session_id, get_fg_pid=windows_foreground_pid)
     except KeyboardInterrupt:
         pass
     return 0

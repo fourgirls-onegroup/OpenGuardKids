@@ -1,12 +1,12 @@
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Protocol
+from typing import Callable, Protocol
 
 from agent.ogk_common.enums import EventType
 from agent.ogk_common.schemas import PolicyDoc
 
 from agent.policy_enforcer import UTC_OFFSET_HOURS, Event, Verdict, to_local
-from agent.process_manager import Match, ProcessManager, ProcInfo, is_protected
+from agent.process_manager import PROTECTED_NAMES, Match, ProcessManager, ProcInfo, is_protected
 
 SCAN_EVERY_SEC = 2.0          # quét tiến trình mỗi 2 giây
 LOCK_EVERY_SEC = 3.0          # đang khóa thì nhắc khóa lại mỗi 3 giây (trẻ đăng nhập lại là bị khóa tiếp)
@@ -51,10 +51,12 @@ def safe_subject(name: str) -> str:
 class AppController:
     def __init__(self, pm: ProcessManager, terminator: Terminator, notifier: Notifier,
                  locker: Locker, offset_hours: int = UTC_OFFSET_HOURS,
-                 track_usage: bool = False):
+                 track_usage: bool = False,
+                 foreground_pid: Callable[[], int | None] | None = None):
         self._pm, self._term, self._notifier, self._locker = pm, terminator, notifier, locker
         self._off = offset_hours
         self._track_usage = track_usage
+        self._fg_pid = foreground_pid
         self._doc: PolicyDoc | None = None
         self._t = 0.0                                   # đồng hồ nội bộ, cộng dồn từ 'dt'
         self._since_scan = SCAN_EVERY_SEC               # để lần đầu quét ngay
@@ -181,15 +183,33 @@ class AppController:
             self._record_app_usage(active, credit, killed_pids, rep)
 
     def _record_app_usage(self, active: bool, credit: float, killed_pids: set[int], rep: StepReport) -> None:
-        """Ghi nhận app_start / app_stop cho báo cáo phụ huynh & trẻ (F3/NT2: chỉ tên ứng dụng + thời lượng)."""
+        """Ghi nhận app_start / app_stop cho báo cáo phụ huynh & trẻ (F3/NT2: chỉ tên ứng dụng + thời lượng).
+        Khi có nguồn foreground_pid (môi trường Windows thật), CHỈ tính thời gian cho đúng 1 ứng dụng đang mở
+        trên màn hình để tổng thời lượng không bị nhân theo hàng chục tiến trình nền."""
         seen: set[str] = set()
-        for proc in self._pm._source.list():
-            if proc.pid in killed_pids or is_protected(proc, self._pm._windir, self._pm._own):
-                continue
-            subj = safe_subject(proc.name)
-            if subj in _IGNORED_SHELL_APPS or subj == "unknown":
-                continue
-            seen.add(subj)
+        if self._fg_pid is not None:
+            try:
+                fg = self._fg_pid()
+            except Exception:
+                fg = None
+            if fg is not None and fg not in killed_pids and fg not in self._pm._own:
+                for proc in self._pm._source.list():
+                    if proc.pid != fg:
+                        continue
+                    if proc.name.casefold() in PROTECTED_NAMES:
+                        break
+                    subj = safe_subject(proc.name)
+                    if subj not in _IGNORED_SHELL_APPS and subj != "unknown":
+                        seen.add(subj)
+                    break
+        else:
+            for proc in self._pm._source.list():
+                if proc.pid in killed_pids or is_protected(proc, self._pm._windir, self._pm._own):
+                    continue
+                subj = safe_subject(proc.name)
+                if subj in _IGNORED_SHELL_APPS or subj == "unknown":
+                    continue
+                seen.add(subj)
 
         for app in list(self._active_apps):
             if app not in seen:

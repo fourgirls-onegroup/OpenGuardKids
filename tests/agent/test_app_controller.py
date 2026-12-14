@@ -190,3 +190,31 @@ def test_wts_locker_falls_back_to_lock_workstation(monkeypatch):
     cur_session[0] = 1
     WtsLocker().lock()
     assert called["wts"] == 1 and called["lock_ws"] == 2
+
+
+def test_foreground_tracking_never_multiplies_time_across_background_apps(tmp_path):
+    """Với 10 ứng dụng chạy song song, chỉ tính thời gian cho đúng 1 ứng dụng đang mở trên màn hình (foreground)."""
+    src, term, note, lock = FakeSource(), FakeTerminator(), FakeNotifier(), FakeLocker()
+    pm = ProcessManager(src, FileHasher(), r"C:\Windows", {1})
+    fg = [200]
+    ac = AppController(pm, term, note, lock, track_usage=True, foreground_pid=lambda: fg[0])
+    ac.set_policy(make_doc(rules=[], budgets={}))
+
+    app_exe = exe(tmp_path, "app.exe", NOTE)
+    src.procs = [
+        ProcInfo(200, "chrome.exe", app_exe, 1000.0),
+        ProcInfo(201, "scratch.exe", app_exe, 1000.0),
+        *[ProcInfo(300 + i, f"bg{i}.exe", app_exe, 1000.0) for i in range(8)],
+    ]
+
+    # 10 giây dùng chrome.exe ở foreground, sau đó đổi sang scratch.exe trong 10 giây
+    reps1 = run(ac, 10, start=0)
+    fg[0] = 201
+    reps2 = run(ac, 10, start=10)
+    flushed = ac.flush_usage()
+
+    stops = [e for r in (*reps1, *reps2) for e in r.events if e.type == "app_stop"] + flushed
+    subjects = {e.subject for e in stops}
+    total_sec = sum(e.duration_sec for e in stops)
+    assert subjects == {"chrome.exe", "scratch.exe"}
+    assert 14 <= total_sec <= 20, f"tổng thời gian bị nhân bội: {total_sec}s (kỳ vọng <= 20s)"

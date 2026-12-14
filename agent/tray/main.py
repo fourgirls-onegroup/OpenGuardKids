@@ -149,11 +149,17 @@ class App:
         try:
             import socket
             from agent.activity import IDLE_HOST, IDLE_PORT
-            from agent.idle_helper import run as run_idle, windows_idle_sec, windows_session_id
+            from agent.idle_helper import (
+                run as run_idle,
+                windows_foreground_pid,
+                windows_idle_sec,
+                windows_session_id,
+            )
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
                 run_idle(lambda b: sock.sendto(b, (IDLE_HOST, IDLE_PORT)),
-                         windows_idle_sec, windows_session_id, interval=1.0)
+                         windows_idle_sec, windows_session_id, interval=1.0,
+                         get_fg_pid=windows_foreground_pid)
             finally:
                 sock.close()
         except Exception:

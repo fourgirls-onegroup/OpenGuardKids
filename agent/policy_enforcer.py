@@ -234,7 +234,10 @@ class PolicyEnforcer:
             self._fired |= {t for t in WARN_THRESHOLDS if rem <= t}
             warn = max(1, math.ceil(rem / 60))
             what = "hết giờ dùng máy" if d.limited_by == "quota" else "hết khung giờ được dùng máy"
-            msg = f"Còn {warn} phút nữa là {what}. Em nhớ lưu bài nhé."
+            if warn <= 1:
+                msg = f"Chỉ còn 1 phút nữa là {what}. Em hãy lưu lại việc đang làm và chuẩn bị nghỉ ngơi nhé!"
+            else:
+                msg = f"Em còn {warn} phút sử dụng máy tính trước khi {what}. Hãy sắp xếp hoàn thành việc đang làm nhé!"
             events.append(Event(EventType.quota_warning.value, d.limited_by, rem))
         return Verdict(False, "ok", msg, limited, warn, None, rem, tuple(events))
 
@@ -250,7 +253,7 @@ class PolicyEnforcer:
             if left > 0:
                 n = math.ceil(left)
                 return Verdict(False, "grace",
-                               f"Đã hết giờ dùng máy. Em còn {n} giây để lưu bài.",
+                               f"Đã hết thời gian sử dụng. Em còn {n} giây để lưu lại việc đang làm trước khi máy khóa.",
                                limited, None, n, 0, tuple(events))
         return self._lock(d.reason, d.message, events)
 

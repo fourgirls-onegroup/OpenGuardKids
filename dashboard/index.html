@@ -106,11 +106,12 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
 </head>
 <body>
 <section id="login" hidden>
-  <div class="logo">OpenGuard<br>Kids</div><h3>Đăng nhập phụ huynh</h3>
-  <p class="sub">Dùng tài khoản đã đăng ký trên máy chủ.</p>
+  <div class="logo">OpenGuard<br>Kids</div><h3 id="authTitle">Đăng nhập phụ huynh</h3>
+  <p class="sub" id="authSub">Dùng tài khoản đã đăng ký trên máy chủ (hoặc bấm Đăng ký mới để tạo tài khoản riêng chưa có dữ liệu mẫu).</p>
   <div class="row"><input id="email" type="email" placeholder="Email" autocomplete="username" style="width:100%"></div>
   <div class="row"><input id="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" style="width:100%"></div>
-  <div class="row"><button class="pri" id="loginBtn">Đăng nhập</button><span id="loginErr" style="color:var(--warn)"></span></div>
+  <div class="row"><button class="pri" id="loginBtn">Đăng nhập</button><button type="button" class="lnk" id="authToggle">Chưa có tài khoản? Đăng ký mới</button></div>
+  <div class="row" style="margin-top:4px"><span id="loginErr" style="color:var(--warn)"></span></div>
 </section>
 <div id="app" hidden>
 <header class="top">
@@ -272,12 +273,31 @@ async function api(method,url,body){
 }
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
 
-/* ---- Đăng nhập ---- */
+/* ---- Đăng nhập / Đăng ký ---- */
+let authMode='login';
+function setAuthMode(m){
+  authMode=m;const reg=m==='register';
+  $('authTitle').textContent=reg?'Đăng ký tài khoản phụ huynh':'Đăng nhập phụ huynh';
+  $('authSub').textContent=reg?'Tạo tài khoản mới (tài khoản mới bắt đầu trống, không có hồ sơ mẫu Bé An / Bé Bình). Mật khẩu tối thiểu 10 ký tự.':'Dùng tài khoản đã đăng ký trên máy chủ (hoặc bấm Đăng ký mới để tạo tài khoản riêng chưa có dữ liệu mẫu).';
+  $('loginBtn').textContent=reg?'Tạo tài khoản':'Đăng nhập';
+  $('authToggle').textContent=reg?'Đã có tài khoản? Quay lại đăng nhập':'Chưa có tài khoản? Đăng ký mới';
+  $('password').placeholder=reg?'Mật khẩu (tối thiểu 10 ký tự)':'Mật khẩu';
+  $('password').autocomplete=reg?'new-password':'current-password';
+  $('loginErr').textContent='';
+}
+$('authToggle').onclick=()=>setAuthMode(authMode==='login'?'register':'login');
 function showLogin(){$('login').hidden=false;$('app').hidden=true}
 $('loginBtn').onclick=async()=>{
-  try{const d=await api('POST','/auth/login',{email:$('email').value.trim(),password:$('password').value});
+  const email=$('email').value.trim(),password=$('password').value;
+  if(!email||!password){$('loginErr').textContent='Hãy nhập email và mật khẩu';return}
+  try{
+    if(authMode==='register'){
+      if(password.length<10){$('loginErr').textContent='Mật khẩu tối thiểu 10 ký tự';return}
+      await api('POST','/auth/register',{email,password});
+    }
+    const d=await api('POST','/auth/login',{email,password});
     csrf=d.csrf;try{sessionStorage.setItem('ogk_csrf',csrf)}catch(e){}
-    $('password').value='';$('loginErr').textContent='';await start()}
+    $('password').value='';$('loginErr').textContent='';setAuthMode('login');await start()}
   catch(e){$('loginErr').textContent=e.message}};
 $('password').onkeydown=e=>{if(e.key==='Enter')$('loginBtn').click()};
 $('logout').onclick=guard(async()=>{await api('POST','/auth/logout');csrf=null;try{sessionStorage.removeItem('ogk_csrf')}catch(e){}showLogin()});
@@ -287,8 +307,8 @@ async function start(){
   if(!csrf){showLogin();$('loginErr').textContent='Hãy đăng nhập lại để tiếp tục';return}
   $('login').hidden=true;$('app').hidden=false;
   children=await api('GET','/children');
-  $('childSel').innerHTML=children.map(c=>`<option value="${esc(c.id)}">${esc(c.display_name)}</option>`).join('');
-  if(!children.length){curTab='dev';drawTabs('dev',0);toast('Chưa có bé nào. Hãy thêm bé ở mục Thiết bị.');return}
+  $('childSel').innerHTML=children.length?children.map(c=>`<option value="${esc(c.id)}">${esc(c.display_name)}</option>`).join(''):'<option value="">Chưa có bé nào</option>';
+  if(!children.length){cur=null;pol=null;curTab='dev';$('pageTitle').textContent='Thiết bị & Hồ sơ bé';$('curAv').textContent='--';$('devList').innerHTML='<tr><td colspan="4">Hãy thêm hồ sơ bé bên dưới trước khi ghép thiết bị.</td></tr>';drawTabs('dev',0);toast('Tài khoản mới chưa có hồ sơ bé. Hãy thêm bé ở mục Thiết bị.');return}
   cur=children[0];await load();
 }
 $('childSel').onchange=guard(async e=>{if(dirty&&!confirm('Lịch chưa lưu sẽ bị mất. Tiếp tục?')){e.target.value=cur.id;return}cur=children.find(c=>c.id===e.target.value);await load()});
@@ -341,14 +361,15 @@ function drawReport(daily,apps,doms,blocks){
   people($('topApps'),apps);bars($('topDom'),doms,'count','lần');
 }
 document.addEventListener('click',guard(async e=>{const b=e.target.closest('[data-cmd]');if(!b)return;
+  if(!cur)return toast('Hãy thêm hồ sơ bé trước');
   const t=b.dataset.cmd,body={child_id:cur.id,type:t};if(t==='add_time')body.minutes=15;if(t==='pause')body.minutes=120;
   const r=await api('POST','/commands',body);
   toast(t==='lock'?'Đã gửi lệnh khóa máy':t==='unlock'?'Đã gửi lệnh mở khóa':t==='pause'?'Đã bật chế độ tạm nghỉ 2 giờ (có ghi nhật ký)':'Đã gửi lệnh cộng 15 phút');return r}));
-$('wipe').onclick=()=>$('wipeBox').hidden=false;$('wipeNo').onclick=()=>$('wipeBox').hidden=true;
-$('wipeOk').onclick=guard(async()=>{if(!$('wipePw').value)return toast('Hãy nhập mật khẩu');
+$('wipe').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');$('wipeBox').hidden=false};$('wipeNo').onclick=()=>$('wipeBox').hidden=true;
+$('wipeOk').onclick=guard(async()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');if(!$('wipePw').value)return toast('Hãy nhập mật khẩu');
   const r=await api('POST',`/children/${encodeURIComponent(cur.id)}/data/delete`,{password:$('wipePw').value});
   $('wipePw').value='';$('wipeBox').hidden=true;toast(`Đã xóa ${r.events_deleted} sự kiện; lệnh xóa bộ nhớ đệm đã gửi tới máy bé`);await load()});
-$('exportCsv').onclick=()=>{const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.csv`;a.click()};
+$('exportCsv').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.csv`;a.click()};
 
 /* ---- Ma trận lịch 7x48 (hàng 0 = Thứ Hai, khớp agent) ---- */
 const sum=()=>$('gSum').textContent=`Tổng ${sched.flat().filter(Boolean).length/2} giờ được dùng mỗi tuần`;
@@ -404,6 +425,7 @@ $('devList').onclick=guard(async e=>{const b=e.target.closest('button');if(!b)re
   if(!confirm('Gỡ máy này và thu hồi quyền truy cập?'))return;
   await api('DELETE','/enroll/devices/'+encodeURIComponent(b.dataset.id));toast('Đã gỡ máy và thu hồi quyền truy cập');curTab='dev';await load()});
 $('pair').onclick=guard(async()=>{
+  if(!cur)return toast('Hãy thêm hồ sơ bé trước khi tạo mã ghép đôi');
   const r=await api('POST','/enroll/codes',{child_id:cur.id});$('pairCode').textContent=r.code;
   let left=r.expires_in;clearInterval(pairTimer);
   pairTimer=setInterval(()=>{left--;$('pairLeft').textContent=left>0?`Còn ${Math.floor(left/60)}:${String(left%60).padStart(2,'0')}`:'Mã đã hết hạn';if(left<=0){clearInterval(pairTimer);$('pairCode').textContent=''}},1000)});

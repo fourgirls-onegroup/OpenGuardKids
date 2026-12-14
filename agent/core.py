@@ -116,8 +116,11 @@ class AgentCore:
         self.enforcer = PolicyEnforcer(cfg.offset_hours)
         self.enforcer.restore_state(self._state.get("enforcer", {}))
         pm = ProcessManager(source, hasher, windir, {os.getpid()})
-        self.controller = AppController(pm, terminator, notifier, locker, cfg.offset_hours,
-                                        track_usage=cfg.track_app_usage)
+        self.controller = AppController(
+            pm, terminator, notifier, locker, cfg.offset_hours,
+            track_usage=cfg.track_app_usage,
+            foreground_pid=getattr(activity, "foreground_pid", None),
+        )
         self.controller.import_group_used(self._state.get("group_used", {}))
         self.outbox = Outbox(cfg.data_dir / "outbox.jsonl")
 

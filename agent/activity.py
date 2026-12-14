@@ -1,5 +1,6 @@
 import json
 import math
+import os
 import socket
 import threading
 import time
@@ -66,6 +67,7 @@ class IdleReceiver:
         self.host, self.port, self._clock, self._active = host, port, clock, active_session
         self._lock = threading.Lock()
         self._idle = 0.0
+        self._fg_pid: int | None = None
         self._last_recv: float | None = None
         self._last_seq: int | None = None
         self._sock: socket.socket | None = None
@@ -111,6 +113,11 @@ class IdleReceiver:
             prev = 0.0 if stale else self._idle
             elapsed = 0.0 if stale else now - self._last_recv
             self._idle = min(float(idle), prev + elapsed + GROWTH_SLACK)   # không cho 'nhảy' lên tức thì
+            fg = msg.get("fg_pid")
+            if isinstance(fg, int) and not isinstance(fg, bool) and fg > 0:
+                self._fg_pid = fg
+            elif "fg_pid" in msg:
+                self._fg_pid = None
             self._last_recv, self._last_seq = now, seq
         return True
 
@@ -120,6 +127,13 @@ class IdleReceiver:
             if self._last_recv is None or now - self._last_recv > STALE_SEC:
                 return 0.0                         # mất tín hiệu: coi như đang dùng máy
             return self._idle
+
+    def foreground_pid(self, now: float | None = None) -> int | None:
+        now = self._clock() if now is None else now
+        with self._lock:
+            if self._last_recv is None or now - self._last_recv > STALE_SEC:
+                return None
+            return self._fg_pid
 
     # ---- ổ cắm thật ----
     def start(self) -> None:
@@ -181,6 +195,18 @@ class ServiceActivitySource:
         idle = self._receiver.idle()
         self._last = (locked, idle, sid)
         return locked, idle
+
+    def foreground_pid(self) -> int | None:
+        fg = self._receiver.foreground_pid()
+        if fg is not None:
+            return fg
+        if os.name == "nt":
+            try:
+                from agent.idle_helper import windows_foreground_pid
+                return windows_foreground_pid()
+            except Exception:
+                return None
+        return None
 
     def describe(self) -> str:
         locked, idle, sid = self._last

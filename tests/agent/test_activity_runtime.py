@@ -224,3 +224,16 @@ def test_load_config_respects_lock_mode_env_override(monkeypatch, tmp_path):
     monkeypatch.setenv("OGK_LOCK_MODE", "invalid")
     with pytest.raises(ConfigError):
         load_config(tmp_path)
+
+
+def test_idle_receiver_tracks_foreground_pid():
+    from agent.activity import IdleReceiver
+    from agent.idle_helper import make_packet
+
+    clk = [100.0]
+    rx = IdleReceiver(clock=lambda: clk[0], active_session=lambda: 1)
+    assert rx.foreground_pid() is None
+    assert rx.handle_packet(make_packet(1, 0.0, 1, fg_pid=4242))
+    assert rx.foreground_pid() == 4242
+    clk[0] = 130.0  # quá STALE_SEC -> None
+    assert rx.foreground_pid() is None
