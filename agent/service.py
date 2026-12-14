@@ -5,7 +5,9 @@ Cài đặt (PowerShell chạy bằng quyền Administrator):      python agent\
 Chạy / dừng:                                             net start OpenGuardKidsAgent   /   net stop OpenGuardKidsAgent
 Gỡ:                                                      python agent\\service.py remove
 """
+import argparse
 import logging
+import os
 import sys
 import time
 from pathlib import Path
@@ -135,6 +137,19 @@ def _debug_wait(seconds: float) -> bool:
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "debug":
+        ap = argparse.ArgumentParser(prog="python agent\\service.py debug")
+        ap.add_argument("--auto-dns", action="store_true",
+                        help="Tự trỏ DNS các card mạng đang bật về 127.0.0.1 / ::1 khi chạy và tự khôi phục DHCP khi dừng")
+        ap.add_argument("--lock-mode", choices=["log", "wts"], default=None,
+                        help="Ghi đè lock_mode (wts = khóa màn hình Windows thật)")
+        ap.add_argument("--lock-limit", type=int, default=None,
+                        help="Giới hạn số lần khóa thật trong phiên thử (khuyên dùng 2-3)")
+        dbg_args = ap.parse_args(sys.argv[2:])
+        if dbg_args.lock_mode:
+            os.environ["OGK_LOCK_MODE"] = dbg_args.lock_mode
+        if dbg_args.lock_limit is not None:
+            os.environ["OGK_LOCK_LIMIT"] = str(dbg_args.lock_limit)
+
         data_dir = default_data_dir()
         log = setup_logging(data_dir)
         if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
@@ -156,11 +171,36 @@ if __name__ == "__main__":
 
         core = None
         link = None
+        auto_dns_adapters: list[str] = []
         try:
             log.info("Chạy thử dịch vụ ở chế độ debug (thư mục dữ liệu: %s)", data_dir)
             core = build_core(data_dir, activity=activity, log=log)
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
             link = start_link(core, data_dir, log)
+
+            use_auto_dns = dbg_args.auto_dns or os.environ.get("OGK_AUTO_DNS", "0").strip() == "1"
+            if link.dns is not None and link.dns.started and link.dns.proxy.config.bind_port == 53:
+                try:
+                    from agent import win_dns
+                    if use_auto_dns:
+                        auto_dns_adapters = win_dns.enable_local_dns()
+                        if auto_dns_adapters:
+                            log.info("Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: %s (sẽ tự khôi phục DHCP khi dừng)",
+                                     ", ".join(auto_dns_adapters))
+                        else:
+                            log.warning("Không thể tự đổi DNS card mạng (cần chạy PowerShell Administrator).")
+                    else:
+                        ok_dns, servers = win_dns.is_local_dns_active()
+                        if not ok_dns:
+                            names = ", ".join(servers.keys()) or "(không xác định)"
+                            log.warning(
+                                "CẢNH BÁO: DNS của card mạng [%s] CHƯA trỏ về 127.0.0.1 / ::1 nên trình duyệt sẽ KHÔNG bị chặn miền! "
+                                "Chạy lại với --auto-dns hoặc chạy: python -m agent.win_dns enable",
+                                names,
+                            )
+                except Exception as exc:
+                    log.warning("Không kiểm tra được cấu hình DNS Windows: %s", exc)
+
             def _debug_stop(seconds: float) -> bool:
                 if _debug_wait(seconds):
                     return True
@@ -176,6 +216,13 @@ if __name__ == "__main__":
             log.exception("Debug dừng vì lỗi")
             raise
         finally:
+            if auto_dns_adapters:
+                try:
+                    from agent import win_dns
+                    win_dns.restore_dns(auto_dns_adapters)
+                    log.info("Đã khôi phục DNS về DHCP cho: %s", ", ".join(auto_dns_adapters))
+                except Exception:
+                    log.exception("Không khôi phục được DNS về DHCP")
             if link is not None:
                 link.stop()
             receiver.stop()

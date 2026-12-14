@@ -4,7 +4,9 @@ from __future__ import annotations
 from contextlib import nullcontext
 import json
 import logging
+import os
 from pathlib import Path
+import subprocess
 from typing import Any
 
 from agent.dns_proxy.config import DEFAULT_DOH_ENDPOINTS, DEFAULT_SAFE_SEARCH_MAPPINGS, DNSProxyConfig
@@ -147,6 +149,20 @@ class DnsBridge:
         payload = doc.model_dump(mode="json") if isinstance(doc, PolicyDoc) else dict(doc)
         version = str(payload.get("version", self.core.policy_version))
         self.policy_manager.update(payload, version)
+        snap = self.policy_manager.snapshot
+        self.log.info(
+            "DNS Proxy đã cập nhật chính sách v%s (chặn riêng: %d miền, miễn chặn: %d miền)",
+            version, len(snap.blocked_domains), len(snap.exempt_domains),
+        )
+        if os.name == "nt" and self.started and os.environ.get("OGK_SKIP_FLUSHDNS", "0") != "1":
+            try:
+                subprocess.Popen(
+                    ["ipconfig", "/flushdns"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+            except Exception:
+                pass
 
     def clear_cache(self) -> None:
         self.store.clear_cache()
@@ -159,6 +175,7 @@ class DnsBridge:
             if event_type == "blocked_domain":
                 reason = str(meta.get("reason") or "domain_policy")
                 set_by, msg = _BLOCK_REASONS.get(reason, _BLOCK_REASONS["domain_policy"])
+                self.log.info("DNS chặn: %s (lý do: %s)", subject, reason)
                 doc = getattr(self.core, "_doc", None)
                 set_at = doc.issued_at.isoformat() if doc else ""
                 block_info = {

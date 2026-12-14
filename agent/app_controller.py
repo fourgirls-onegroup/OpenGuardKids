@@ -250,10 +250,36 @@ class WtsNotifier:
         win32ts.WTSSendMessage(win32ts.WTS_CURRENT_SERVER_HANDLE, sid, title, message, style, 30, False)
 
 class WtsLocker:
-    """Ngắt phiên đăng nhập hiện tại về màn hình khóa. Cần pywin32. CHƯA kiểm chứng: thử tay trên Windows."""
+    """Khóa phiên đăng nhập hiện tại về màn hình khóa Windows.
+    - Nếu chạy trong chính phiên người dùng (chế độ debug): gọi LockWorkStation() trực tiếp.
+    - Nếu chạy trong Windows Service (Session 0, LocalSystem): gọi WTSDisconnectSession()."""
 
     def lock(self) -> None:
+        import ctypes
+        import os
         import win32ts
+
         sid = win32ts.WTSGetActiveConsoleSessionId()
-        if sid != 0xFFFFFFFF:
+        if sid == 0xFFFFFFFF:
+            return
+        cur_sid = ctypes.c_ulong()
+        in_console = False
+        try:
+            in_console = bool(
+                ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(cur_sid))
+                and int(cur_sid.value) == int(sid)
+            )
+        except Exception:
+            in_console = False
+
+        if in_console:
+            if ctypes.windll.user32.LockWorkStation():
+                return
             win32ts.WTSDisconnectSession(win32ts.WTS_CURRENT_SERVER_HANDLE, sid, False)
+            return
+
+        try:
+            win32ts.WTSDisconnectSession(win32ts.WTS_CURRENT_SERVER_HANDLE, sid, False)
+        except Exception as exc:
+            if not ctypes.windll.user32.LockWorkStation():
+                raise exc

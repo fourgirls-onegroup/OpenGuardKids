@@ -25,7 +25,7 @@ def default_policy(child_id: str) -> PolicyBody:
             Category.social: "block",
             Category.games: "budget",
             Category.inappropriate: "block",
-            Category.uncategorized: "block",
+            Category.uncategorized: "allow",
         },
         safesearch=True,
         exempt_domains=[],

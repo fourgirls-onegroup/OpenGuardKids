@@ -213,3 +213,14 @@ def test_default_data_dir_respects_ogk_data_dir_env(monkeypatch, tmp_path):
     monkeypatch.delenv("OGK_DATA_DIR", raising=False)
     monkeypatch.setenv("PROGRAMDATA", r"C:\ProgramData")
     assert default_data_dir() == Path(r"C:\ProgramData\OpenGuardKids")
+
+
+def test_load_config_respects_lock_mode_env_override(monkeypatch, tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps(GOOD), encoding="utf-8")
+    monkeypatch.setenv("OGK_LOCK_MODE", "wts")
+    monkeypatch.setenv("OGK_LOCK_LIMIT", "2")
+    _, opts = load_config(tmp_path)
+    assert opts["lock_mode"] == "wts" and opts["dev_lock_limit"] == 2
+    monkeypatch.setenv("OGK_LOCK_MODE", "invalid")
+    with pytest.raises(ConfigError):
+        load_config(tmp_path)

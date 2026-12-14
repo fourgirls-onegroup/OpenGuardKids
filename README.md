@@ -128,14 +128,24 @@ icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
 ### Bước 5: Khởi động OGK-Agent + DNS Proxy (1 phút)
 Trong **PowerShell 2 (Run as Administrator)**:
 ```powershell
-# Khuyên dùng khi Real Test (in log trực tiếp ra màn hình, Ctrl+C để dừng):
-python agent\service.py debug
+# Chế độ Real Test đầy đủ (tự trỏ DNS Windows -> 127.0.0.1/::1 và tự trả về DHCP khi nhấn Ctrl+C;
+# đồng thời khóa màn hình Windows thật tối đa 2 lần để an toàn khi thử):
+python agent\service.py debug --auto-dns --lock-mode wts --lock-limit 2
 ```
+*(Nếu chỉ muốn chạy thử an toàn không khóa màn hình thật và không đổi DNS hệ thống, chạy gọn `python agent\service.py debug`.)*
+
 Bạn sẽ thấy log xác nhận lần lượt:
 - `Đang nghe báo cáo không-thao-tác ở 127.0.0.1:47653`
 - `IPC cho Tray đã mở`
 - `DNS Proxy đã chạy tại 127.0.0.1:53`
+- `Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: Wi-Fi (sẽ tự khôi phục DHCP khi dừng)`
 - `Đồng bộ với http://127.0.0.1:8000 mỗi 60s`
+
+> **Lưu ý khi test chặn miền trực tiếp trên Chrome / Edge (F2 — DoH):** Chrome và Edge bật sẵn **Secure DNS (DNS-over-HTTPS)** theo mặc định nên có thể bỏ qua DNS cục bộ `127.0.0.1:53`. Để trình duyệt đi qua bộ lọc OpenGuard Kids, hãy chạy thêm 1 lệnh (PowerShell Administrator) rồi khởi động lại trình duyệt:
+> ```powershell
+> python -m agent.win_dns disable-doh
+> # (Khôi phục lại sau khi test: python -m agent.win_dns restore-doh)
+> ```
 
 *(Hoặc cài làm **Windows Service thật** chạy dưới `LocalSystem` — xem chi tiết tại [agent/README.md](agent/README.md).)*
 
@@ -219,18 +229,14 @@ Hoặc kiểm tra cả UDP và TCP bằng công cụ có sẵn:
 .\.venv\Scripts\python.exe agent\scripts\dns_check.py www.google.com --server 127.0.0.1 --port 53 --expect noerror
 .\.venv\Scripts\python.exe agent\scripts\dns_check.py facebook.com --server 127.0.0.1 --port 53 --expect nxdomain
 ```
-*(Tùy chọn)* Nếu muốn **toàn bộ trình duyệt** trên máy đi qua DNS Proxy (chạy PowerShell Administrator):
+*(Tùy chọn)* Quản lý DNS Windows và chính sách DoH trình duyệt bất kỳ lúc nào bằng công cụ tích hợp `agent.win_dns` (PowerShell Administrator):
 ```powershell
-# Xem tên card mạng đang dùng (vd: "Wi-Fi" hoặc "Ethernet"):
-Get-DnsClientServerAddress | Format-Table InterfaceAlias, AddressFamily, ServerAddresses
-
-# Trỏ DNS về loopback:
-netsh interface ip set dns name="Wi-Fi" static 127.0.0.1
-netsh interface ipv6 set dns name="Wi-Fi" static ::1
-ipconfig /flushdns
+python -m agent.win_dns status          # Kiểm tra card mạng đã trỏ 127.0.0.1/::1 chưa và trạng thái DoH Chrome/Edge
+python -m agent.win_dns enable          # Tự trỏ IPv4=127.0.0.1, IPv6=::1 cho mọi card mạng đang bật
+python -m agent.win_dns disable         # Trả DNS về tự động (DHCP) và flush cache
+python -m agent.win_dns disable-doh     # Tắt DoH mặc định của Chrome/Edge qua Policy (khởi động lại trình duyệt)
+python -m agent.win_dns restore-doh     # Gỡ Policy DoH sau khi test
 ```
-> **Nhớ khôi phục DNS về DHCP** sau khi thử (hoặc dùng `agent.uninstall --restore-dns "Wi-Fi"`):
-> `netsh interface ip set dns name="Wi-Fi" dhcp; netsh interface ipv6 set dns name="Wi-Fi" dhcp; ipconfig /flushdns`
 
 ### Test 5 — Tiếng nói của trẻ (NT3), Minh bạch hai chiều (NT1/NT5) & Nhắc nghỉ mắt 20-20-20 (F3)
 1. Chuột phải biểu tượng **OK** ở khay hệ thống:

@@ -287,3 +287,18 @@ def test_t6_dns_proxy_full_integration(rig_factory):
                    json={"password": PW}, headers=rig.ha)
     assert r.status_code == 200
     wait_until(lambda: _dns_cache_count() == 0, 30)
+
+
+def test_t7_policy_domain_block_pushes_instantly_over_websocket(live_rig):
+    """Đổi domain_rules trên Dashboard đẩy thông báo qua WebSocket và cập nhật DNS Proxy trong < 5s (dù heartbeat 30s)."""
+    from tests.dns.helpers import StaticResolver, udp_query
+
+    rig = live_rig(heartbeat_sec=30, ws=True, dns_resolver=StaticResolver({"instant-block.example": ["192.0.2.55"]}))
+    dns_port = rig.dns.proxy.address[1]
+    assert udp_query(dns_port, "instant-block.example").header.rcode == 0
+
+    v = rig.put_policy(domain_rules={"instant-block.example": "block"})
+    latency = wait_until(lambda: rig.status()["policy_version"] == v, 5, why=rig.diag)
+    wait_until(lambda: rig.dns.domain_filter.is_blocked("instant-block.example"), 2)
+    assert udp_query(dns_port, "instant-block.example").header.rcode == 3
+    print(f"\n[M4] T7 cập nhật domain_rules qua WS: {latency:.2f}s (heartbeat=30s)")

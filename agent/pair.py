@@ -15,7 +15,15 @@ from pathlib import Path
 from agent.integration import DEFAULT_TRAY_MISSING_STOP_SEC, build_ssl_context, save_link
 from agent.runtime import default_data_dir
 
-STATE_FILES = ("state.json", "outbox.jsonl", "policy.json", "requests.json")
+STATE_FILES = (
+    "state.json",
+    "outbox.jsonl",
+    "policy.json",
+    "requests.json",
+    "openguard_dns.sqlite3",
+    "openguard_dns.sqlite3-wal",
+    "openguard_dns.sqlite3-shm",
+)
 
 
 class PairError(Exception):

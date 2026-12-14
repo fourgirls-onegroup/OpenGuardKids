@@ -153,3 +153,40 @@ def test_app_usage_tracking_emits_start_and_stop_without_system_noise(tmp_path):
     stops = [e for r in reps2 for e in r.events if e.type == "app_stop"]
     assert len(stops) == 1
     assert stops[0].subject == "scratch.exe" and stops[0].duration_sec >= 4
+
+
+def test_wts_locker_falls_back_to_lock_workstation(monkeypatch):
+    import ctypes
+    import sys
+    from types import SimpleNamespace
+    from agent.app_controller import WtsLocker
+
+    called = {"lock_ws": 0, "wts": 0}
+    cur_session = [0]
+
+    def fake_pid_to_sid(_pid, ptr):
+        ptr._obj.value = cur_session[0]
+        return 1
+
+    def fake_disconnect(*_a):
+        called["wts"] += 1
+        raise PermissionError("access denied")
+
+    fake_wts = SimpleNamespace(
+        WTS_CURRENT_SERVER_HANDLE=0,
+        WTSGetActiveConsoleSessionId=lambda: 1,
+        WTSDisconnectSession=fake_disconnect,
+    )
+    monkeypatch.setitem(sys.modules, "win32ts", fake_wts)
+    fake_user32 = SimpleNamespace(LockWorkStation=lambda: (called.__setitem__("lock_ws", called["lock_ws"] + 1) or 1))
+    fake_kernel32 = SimpleNamespace(ProcessIdToSessionId=fake_pid_to_sid)
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(user32=fake_user32, kernel32=fake_kernel32), raising=False)
+
+    # 1. Session 0 (Windows Service): thử WTSDisconnectSession trước, lỗi thì rơi về LockWorkStation
+    WtsLocker().lock()
+    assert called["wts"] == 1 and called["lock_ws"] == 1
+
+    # 2. Chạy trong chính phiên người dùng (debug mode): gọi LockWorkStation trực tiếp
+    cur_session[0] = 1
+    WtsLocker().lock()
+    assert called["wts"] == 1 and called["lock_ws"] == 2

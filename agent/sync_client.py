@@ -259,6 +259,12 @@ class SyncClient:
                         self.ws_log.append(("apply", res))
                         if res in ("applied", "duplicate"):
                             ws.send_json({"op": "ack", "id": m["id"]})
+                    elif isinstance(m, dict) and op == "policy_updated":
+                        try:
+                            ok = self.fetch_policy()
+                            self.ws_log.append(("policy_fetch", ok))
+                        except Exception as exc:
+                            self.ws_log.append(("policy_err", type(exc).__name__, str(exc)[:80]))
             except Exception as e:
                 self.last_error = f"ws: {type(e).__name__}"
                 self.ws_log.append(("err", type(e).__name__, str(e)[:80]))

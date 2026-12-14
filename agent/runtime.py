@@ -54,6 +54,15 @@ def load_config(data_dir: Path) -> tuple[AgentConfig, dict]:
         raise ConfigError(f"config.json thiếu hoặc sai trường: {e!r}")
     opts = {"lock_mode": raw.get("lock_mode", "log"), "notify_mode": raw.get("notify_mode", "wts"),
             "dev_lock_limit": raw.get("dev_lock_limit")}
+    env_lock = os.environ.get("OGK_LOCK_MODE", "").strip().lower()
+    if env_lock:
+        opts["lock_mode"] = env_lock
+    env_limit = os.environ.get("OGK_LOCK_LIMIT", "").strip()
+    if env_limit:
+        try:
+            opts["dev_lock_limit"] = int(env_limit)
+        except ValueError:
+            raise ConfigError("OGK_LOCK_LIMIT phải là số nguyên >= 1")
     if opts["lock_mode"] not in ("log", "wts") or opts["notify_mode"] not in ("log", "wts"):
         raise ConfigError("lock_mode và notify_mode chỉ nhận 'log' hoặc 'wts'")
     lim = opts["dev_lock_limit"]
@@ -89,7 +98,12 @@ class LogLocker:
     def __init__(self, log): self._log, self._n = log, 0
     def lock(self) -> None:
         self._n += 1
-        if self._n == 1 or self._n % 20 == 0:
+        if self._n == 1:
+            self._log.warning(
+                "[lock_mode=log] ĐÁNG LẼ khóa máy ở đây (lần 1 — chế độ thử an toàn, không khóa màn hình thật; "
+                "thêm --lock-mode wts hoặc đặt OGK_LOCK_MODE=wts để khóa thật)"
+            )
+        elif self._n % 20 == 0:
             self._log.warning("[lock_mode=log] ĐÁNG LẼ khóa máy ở đây (lần %d)", self._n)
 
 class LimitedLocker:

@@ -200,6 +200,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <p class="note">Máy bé áp dụng thay đổi trong vòng 60 giây. Mọi thay đổi được ghi vào nhật ký và bé xem được.</p></div></div></section>
 
 <section id="p-rules" hidden class="stack">
+<div class="row edit" style="margin:0"><button class="pri" id="saveRulesTop">Lưu quy tắc</button><span id="dirty3" class="tag wait" hidden>Chưa lưu</span></div>
 <div class="card"><div class="ch"><div><h3>Quy tắc ứng dụng</h3><p>Đối chiếu tên tiến trình kèm mã SHA-256 của tệp, nên đổi tên tệp vẫn bị nhận diện nếu có mã băm. Khi chặn, máy bé luôn hiện lý do và ai đặt luật.</p></div></div><div class="cb">
  <div class="tw" id="appRules"></div>
  <div class="row edit"><input id="arName" placeholder="Tên tệp, ví dụ game.exe" style="flex:1;min-width:160px"><select id="arAct"><option value="block">Chặn</option><option value="allow">Cho phép</option><option value="budget">Tính ngân sách</option></select><input id="arGroup" placeholder="Nhóm (tuỳ chọn)" style="width:140px"><input id="arHash" placeholder="SHA-256 (tuỳ chọn, 64 ký tự)" style="flex:1;min-width:180px"><button class="pri" id="arAdd">Thêm</button></div></div></div>
@@ -257,7 +258,7 @@ try{csrf=sessionStorage.getItem('ogk_csrf')}catch(e){}
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3200)};
 const hhmm=s=>String(Math.floor(s/2)).padStart(2,'0')+':'+(s%2?'30':'00');
 const fmtTs=s=>new Date(s).toLocaleString('vi-VN');
-const setDirty=v=>{dirty=v;$('dirty').hidden=!v;$('dirty2').hidden=!v};
+const setDirty=v=>{dirty=v;$('dirty').hidden=!v;$('dirty2').hidden=!v;$('dirty3').hidden=!v};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 
 async function api(method,url,body){
@@ -377,7 +378,7 @@ const savePol=guard(async()=>{
     setDirty(false);toast(`Đã lưu (phiên bản ${r.version}). Máy bé sẽ cập nhật trong 60 giây.`)}
   catch(e){toast(e.message)}   // 409: có người vừa sửa, tải lại bên dưới
   await load()});
-$('saveSched').onclick=savePol;$('saveRules').onclick=savePol;
+$('saveSched').onclick=savePol;$('saveRules').onclick=savePol;$('saveRulesTop').onclick=savePol;
 
 /* ---- Yêu cầu của bé ---- */
 const KIND={more_time:'Xin thêm giờ',unblock:'Báo chặn nhầm'},ST={pending:'Đang chờ',approved:'Đã duyệt',denied:'Đã từ chối'};

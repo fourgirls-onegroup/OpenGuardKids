@@ -59,10 +59,12 @@ icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
 Trong **PowerShell (Administrator)**:
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python agent\service.py debug
+# Chạy thử đầy đủ (tự trỏ DNS -> 127.0.0.1/::1 và tự trả DHCP khi Ctrl+C; khóa màn hình thật tối đa 2 lần):
+python agent\service.py debug --auto-dns --lock-mode wts --lock-limit 2
 ```
 - Log in trực tiếp ra cửa sổ PowerShell đồng thời lưu vào `C:\ProgramData\OpenGuardKids\agent.log`.
-- Nhấn `Ctrl+C` để dừng sạch.
+- Nhấn `Ctrl+C` để dừng sạch và tự động khôi phục DNS về DHCP.
+- Quản lý DNS / DoH trình duyệt thủ công bằng: `python -m agent.win_dns status|enable|disable|disable-doh|restore-doh`.
 
 ### Cách B — Cài làm Windows Service thật (`LocalSystem`)
 Trong **PowerShell (Administrator)**:
