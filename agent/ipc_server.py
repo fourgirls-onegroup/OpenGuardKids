@@ -301,6 +301,7 @@ class PipeIpcServer:
 
     def _accept_loop(self):
         import pywintypes
+        import win32file
         import win32pipe
         import win32security
 
@@ -315,8 +316,20 @@ class PipeIpcServer:
                                           win32pipe.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, sa)
             try:
                 win32pipe.ConnectNamedPipe(h, None)
-            except pywintypes.error:
-                continue
+            except pywintypes.error as exc:
+                # ERROR_PIPE_CONNECTED (535): client đã kết nối ngay trước khi gọi ConnectNamedPipe
+                if getattr(exc, "winerror", None) != 535:
+                    try:
+                        win32file.CloseHandle(h)
+                    except Exception:
+                        pass
+                    continue
+            if self._stop:
+                try:
+                    win32file.CloseHandle(h)
+                except Exception:
+                    pass
+                break
             threading.Thread(target=self._handle, args=(h,), daemon=True).start()
 
     def _handle(self, h):

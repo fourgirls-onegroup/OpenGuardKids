@@ -42,15 +42,20 @@ class PolicyUpdateIn(BaseModel):
 class CommandCreateIn(BaseModel):
     device_id: str | None = Field(default=None, max_length=32)
     child_id: str | None = Field(default=None, max_length=32)
-    type: Literal["lock", "unlock", "add_time"]
-    minutes: int | None = Field(default=None, ge=1, le=120)
+    type: Literal["lock", "unlock", "add_time", "pause"]
+    minutes: int | None = Field(default=None, ge=1, le=240)
 
     @model_validator(mode="after")
     def check(self):
         if bool(self.device_id) == bool(self.child_id):
             raise ValueError("Chỉ điền một trong hai: device_id hoặc child_id")
-        if self.type == "add_time" and self.minutes is None:
-            self.minutes = 15
+        if self.type == "add_time":
+            if self.minutes is None:
+                self.minutes = 15
+            elif self.minutes > 120:
+                raise ValueError("add_time tối đa 120 phút")
+        elif self.type == "pause" and self.minutes is None:
+            self.minutes = 120
         return self
 
 

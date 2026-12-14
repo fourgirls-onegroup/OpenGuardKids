@@ -54,7 +54,7 @@ def _create(body: CommandCreateIn, request: Request, who: Principal,
         if not devices:
             raise HTTPException(404, "Trẻ chưa có thiết bị nào")
 
-    payload = {"minutes": body.minutes} if body.type == "add_time" else {}
+    payload = {"minutes": body.minutes} if body.type in ("add_time", "pause") else {}
     created = []
     for d in devices:
         cmd = Command(device_id=d.id, type=body.type,

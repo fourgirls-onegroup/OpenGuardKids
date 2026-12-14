@@ -139,12 +139,32 @@ class App:
             pass  # lần poll get_status kế tiếp (≤5 giây) sẽ cập nhật đồng hồ
         elif event == "override_granted":
             self.icon.notify(f"Phụ huynh đã cộng thêm {data.get('minutes', 15)} phút!", "OpenGuard Kids")
+        elif event == "parent_pause":
+            self.icon.notify(f"Phụ huynh đã bật chế độ tạm nghỉ ({data.get('minutes', 120)} phút).", "OpenGuard Kids")
+
+    def _idle_reporter_loop(self):
+        """F1: Báo thời gian không thao tác (GetLastInputInfo) về IdleReceiver để tự dừng đếm sau 5 phút rảnh."""
+        if os.name != "nt":
+            return
+        try:
+            import socket
+            from agent.activity import IDLE_HOST, IDLE_PORT
+            from agent.idle_helper import run as run_idle, windows_idle_sec, windows_session_id
+            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                run_idle(lambda b: sock.sendto(b, (IDLE_HOST, IDLE_PORT)),
+                         windows_idle_sec, windows_session_id, interval=1.0)
+            finally:
+                sock.close()
+        except Exception:
+            pass
 
     def run(self):
         self.icon.run_detached()
         self.icon.notify("OpenGuard Kids đang giúp em quản lý giờ dùng máy.", "OpenGuard Kids")  # NT1
         self.client.start_subscriber(self.on_push)
-        threading.Thread(target=self._poll_loop, daemon=True).start()
+        threading.Thread(target=self._poll_loop, daemon=True, name="ogk-tray-poll").start()
+        threading.Thread(target=self._idle_reporter_loop, daemon=True, name="ogk-tray-idle").start()
         self.root.after(100, self._pump)
         self.root.mainloop()
 

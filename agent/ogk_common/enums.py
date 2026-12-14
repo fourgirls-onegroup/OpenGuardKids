@@ -16,6 +16,7 @@ class CommandType(str, Enum):
     unlock = "unlock"
     add_time = "add_time"
     wipe_cache = "wipe_cache"
+    pause = "pause"
 
 
 class Category(str, Enum):

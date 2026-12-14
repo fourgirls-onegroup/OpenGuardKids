@@ -360,25 +360,25 @@ def test_second_query_is_served_from_the_sqlite_cache(tmp_path):
 
 
 def test_an_ephemeral_port_that_is_taken_for_tcp_is_retried_not_fatal(tmp_path, monkeypatch):
-    """With bind_port=0 the OS chooses the UDP port; if that number is busy for TCP, ask for another one."""
+    """With bind_port=0 the OS chooses the TCP port; if that number is busy for UDP, ask for another one."""
     from agent.dns_proxy import server as server_module
-    real_tcp, failures, closed = server_module._ThreadingTCPServer, {"left": 3}, []
+    real_udp, failures, closed = server_module._ThreadingUDPServer, {"left": 3}, []
 
-    def flaky_tcp(address, handler):
+    def flaky_udp(address, handler):
         if failures["left"] > 0:
             failures["left"] -= 1
             raise OSError(98, "Address already in use")
-        return real_tcp(address, handler)
+        return real_udp(address, handler)
 
-    real_close = server_module._ThreadingUDPServer.server_close
-    monkeypatch.setattr(server_module, "_ThreadingTCPServer", flaky_tcp)
-    monkeypatch.setattr(server_module._ThreadingUDPServer, "server_close",
+    real_close = server_module._ThreadingTCPServer.server_close
+    monkeypatch.setattr(server_module, "_ThreadingUDPServer", flaky_udp)
+    monkeypatch.setattr(server_module._ThreadingTCPServer, "server_close",
                         lambda self: (closed.append(self.server_address[1]), real_close(self))[1])
     proxy = DNSProxyServer(DNSProxyConfig(bind_port=0, ipv6_bind_host=None, data_dir=tmp_path),
                            resolver=StaticResolver({"r.test": ["192.0.2.2"]}))
     proxy.start_in_background()
     try:
-        assert failures["left"] == 0 and len(closed) == 3, "each failed attempt must release its UDP socket"
+        assert failures["left"] == 0 and len(closed) == 3, "each failed attempt must release its TCP socket"
         assert answers(udp_query(proxy.address[1], "r.test")) == ["192.0.2.2"]
     finally:
         proxy.stop()

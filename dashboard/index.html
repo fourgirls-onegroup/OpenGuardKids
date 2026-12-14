@@ -130,7 +130,8 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <div class="new edit"><h4><i data-i="spark"></i>Lệnh khẩn</h4>
     <button data-cmd="lock">Khóa ngay<i data-i="arrow"></i></button>
     <button data-cmd="unlock">Mở khóa<i data-i="arrow"></i></button>
-    <button data-cmd="add_time">Cộng 15 phút<i data-i="arrow"></i></button></div>
+    <button data-cmd="add_time">Cộng 15 phút<i data-i="arrow"></i></button>
+    <button data-cmd="pause">Tạm nghỉ 2 giờ<i data-i="arrow"></i></button></div>
   <div class="verx" id="sideVer"></div>
 </aside>
 <main>
@@ -292,7 +293,7 @@ async function start(){
 $('childSel').onchange=guard(async e=>{if(dirty&&!confirm('Lịch chưa lưu sẽ bị mất. Tiếp tục?')){e.target.value=cur.id;return}cur=children.find(c=>c.id===e.target.value);await load()});
 /* Chỉ là chế độ xem thử giao diện của bé; quyền thật (child-view) phải do server kiểm tra. */
 function setRole(c){role=c?'child':'parent';document.body.classList.toggle('child',c);['qWeek','qEnd'].forEach(i=>$(i).disabled=c);
-  $('segP').classList.toggle('on',!c);$('segC').classList.toggle('on',c);$('bGo').hidden=c;if(pol){drawRules();drawTabs(curTab,pendingN)}
+  $('segP').classList.toggle('on',!c);$('segC').classList.toggle('on',c);$('bGo').hidden=c;if(pol){drawRules();drawAudit(_auditItems);drawTabs(curTab,pendingN)}
   $('bTxt').textContent=c?'Đây là những gì máy ghi lại về em: tên ứng dụng, tên trang web và thời gian dùng. Không ghi nội dung em gõ hay xem. Dữ liệu được giữ 90 ngày.':'Bé xem được đúng bộ số liệu này trên máy của bé. Bấm "Xem như bé" để xem thử giao diện (quyền thật do máy chủ quyết định).'}
 $('segP').onclick=()=>setRole(false);$('segC').onclick=()=>setRole(true);$('bGo').onclick=()=>setRole(true);$('bX').onclick=()=>$('banner').hidden=true;
 
@@ -304,7 +305,7 @@ function drawTabs(sel='report',n=0){
   if(cur){$('pageTitle').textContent=role==='child'&&sel==='report'?'Hôm nay em đã dùng gì':cur.display_name;$('curAv').textContent=cur.display_name.trim().split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase()}
   $('bellN').hidden=!n;$('bellN').textContent=n;
 }
-let curTab='report',pendingN=0,_d,weeks=[];
+let curTab='report',pendingN=0,_d,weeks=[],_auditItems=[];
 $('nav').onclick=e=>{const b=e.target.closest('button');if(b){curTab=b.dataset.k;drawTabs(curTab,pendingN)}};
 
 async function load(){
@@ -316,7 +317,7 @@ async function load(){
     api('GET',`/children/${id}/devices`),api('GET',`/audit/children/${id}?limit=50`),api('GET',`/reports/children/${id}/weekly`)]);
   pol=p;sched=p.policy.schedule.map(r=>[...r].map(c=>c==='1'));setDirty(false);
   pendingN=reqs.filter(r=>r.status==='pending').length;
-  _d=[daily,apps.items,doms.items,blocks];weeks=wk.weeks||[];setChart('D');drawGrid();drawRules();drawReq(reqs);drawDev(devs);$('aDev').textContent=devs.filter(d=>d.online).length+'/'+devs.length;$('aVer').textContent='v'+p.version;$('topBadge').textContent='v'+p.version;$('sideVer').textContent='Chính sách phiên bản '+p.version;drawAudit(audit.items);
+  _d=[daily,apps.items,doms.items,blocks];weeks=wk.weeks||[];_auditItems=audit.items||[];setChart('D');drawGrid();drawRules();drawReq(reqs);drawDev(devs);$('aDev').textContent=devs.filter(d=>d.online).length+'/'+devs.length;$('aVer').textContent='v'+p.version;$('topBadge').textContent='v'+p.version;$('sideVer').textContent='Chính sách phiên bản '+p.version;drawAudit(_auditItems);
   $('qWeek').value=p.policy.quota_weekday_min;$('qEnd').value=p.policy.quota_weekend_min;$('ver').textContent='Phiên bản chính sách: '+p.version;
   drawTabs(curTab,pendingN);
 }
@@ -339,9 +340,9 @@ function drawReport(daily,apps,doms,blocks){
   people($('topApps'),apps);bars($('topDom'),doms,'count','lần');
 }
 document.addEventListener('click',guard(async e=>{const b=e.target.closest('[data-cmd]');if(!b)return;
-  const t=b.dataset.cmd,body={child_id:cur.id,type:t};if(t==='add_time')body.minutes=15;
+  const t=b.dataset.cmd,body={child_id:cur.id,type:t};if(t==='add_time')body.minutes=15;if(t==='pause')body.minutes=120;
   const r=await api('POST','/commands',body);
-  toast(t==='lock'?'Đã gửi lệnh khóa máy':t==='unlock'?'Đã gửi lệnh mở khóa':'Đã gửi lệnh cộng 15 phút');return r}));
+  toast(t==='lock'?'Đã gửi lệnh khóa máy':t==='unlock'?'Đã gửi lệnh mở khóa':t==='pause'?'Đã bật chế độ tạm nghỉ 2 giờ (có ghi nhật ký)':'Đã gửi lệnh cộng 15 phút');return r}));
 $('wipe').onclick=()=>$('wipeBox').hidden=false;$('wipeNo').onclick=()=>$('wipeBox').hidden=true;
 $('wipeOk').onclick=guard(async()=>{if(!$('wipePw').value)return toast('Hãy nhập mật khẩu');
   const r=await api('POST',`/children/${encodeURIComponent(cur.id)}/data/delete`,{password:$('wipePw').value});
@@ -414,7 +415,8 @@ function changed(o,n){if(!o&&!n)return['—','—'];
   const f=x=>ks.map(k=>k+': '+JSON.stringify(x[k])).join('; ').slice(0,90)||'—';return[f(o),f(n)]}
 function drawAudit(items){
   $('auditList').innerHTML=items.length?items.map(i=>{const[o,n]=changed(i.old,i.new);
-    return `<tr><td>${fmtTs(i.ts)}</td><td>${WHO[i.actor_type]||esc(i.actor_type)}</td><td>${esc(i.ip||'—')}</td><td>${esc(i.summary)}</td><td>${esc(o)}</td><td>${esc(n)}</td></tr>`}).join(''):'<tr><td colspan="6">Chưa có thay đổi nào.</td></tr>'}
+    const ip=role==='child'?'—':(i.ip||'—');
+    return `<tr><td>${fmtTs(i.ts)}</td><td>${WHO[i.actor_type]||esc(i.actor_type)}</td><td>${esc(ip)}</td><td>${esc(i.summary)}</td><td>${esc(o)}</td><td>${esc(n)}</td></tr>`}).join(''):'<tr><td colspan="6">Chưa có thay đổi nào.</td></tr>'}
 
 /* ---- Quy tắc lọc ---- */
 const MAND=['tongdai111.vn','moet.gov.vn','hcmus.edu.vn','moh.gov.vn','bocongan.gov.vn'];   /* khớp MANDATORY_EXEMPT_DOMAINS trong ogk_common/constants.py */

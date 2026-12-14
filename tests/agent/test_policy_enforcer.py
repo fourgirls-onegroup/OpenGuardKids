@@ -1,3 +1,4 @@
+from datetime import timedelta
 import pytest
 
 from agent.ogk_common.enums import EventType
@@ -174,3 +175,19 @@ def test_state_survives_restart():
     assert other.export_state() == enf.export_state()
     other.set_policy(make_doc())
     assert other.update(at(*TUE, 10), 0).reason == "remote_lock"
+
+def test_parent_pause_mode_suspends_enforcement_and_survives_restart():
+    enf = PolicyEnforcer()
+    enf.set_policy(make_doc(quota=1, schedule=[DAY] * 7))
+    now = at(*TUE, 22)                                # ngoài khung giờ cho phép -> bình thường sẽ khóa
+    assert enf.update(now, 9999).lock is True
+    enf.set_pause_until(now + timedelta(hours=2))
+    v = enf.update(now, 9999)
+    assert v.lock is False and v.reason == "parent_pause" and v.remaining_sec == 7200
+    # Trạng thái tạm nghỉ được lưu qua khởi động lại
+    other = PolicyEnforcer()
+    other.restore_state(enf.export_state())
+    other.set_policy(make_doc(quota=1, schedule=[DAY] * 7))
+    assert other.update(now + timedelta(hours=1), 9999).reason == "parent_pause"
+    # Hết 2 giờ -> khóa lại bình thường
+    assert other.update(now + timedelta(hours=2, seconds=1), 9999).lock is True

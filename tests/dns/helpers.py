@@ -105,14 +105,14 @@ class FakeUpstream:
         self.udp_queries: list[str] = []
         self.tcp_queries: list[str] = []
         self._stop = threading.Event()
-        for _ in range(50):           # the UDP port the OS picks may already be in use for TCP: ask again
-            self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            self._udp.bind((LOOPBACK, 0))
-            self.port = self._udp.getsockname()[1]
+        for _ in range(50):           # bind TCP first so Windows skips excluded TCP port ranges
             self._tcp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._tcp.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            self._tcp.bind((LOOPBACK, 0))
+            self.port = self._tcp.getsockname()[1]
+            self._udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             try:
-                self._tcp.bind((LOOPBACK, self.port))
+                self._udp.bind((LOOPBACK, self.port))
                 break
             except OSError:
                 self._udp.close()

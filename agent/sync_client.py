@@ -27,28 +27,37 @@ class SyncClient:
         self.policy_rejected = 0           # số lần từ chối chính sách (sai chữ ký...)
         self.last_policy_error: str | None = None
         self.stop = threading.Event()
+        self._token_lock = threading.Lock()
         self._fails = 0
         self.ws_log: deque = deque(maxlen=30)   # (loại, ...) để chẩn đoán kênh WebSocket
 
     # ------------------------------------------------------------ HTTP có token
-    def _refresh_tokens(self) -> bool:
-        if not self.tokens.get("refresh_token"):
-            return False
-        rr = self.http.request("POST", REFRESH_PATH,
-                               json={"refresh_token": self.tokens["refresh_token"]})
-        if rr.status_code != 200:
-            return False
-        data = rr.json()
-        self.tokens.update(access_token=data["access_token"],
-                           refresh_token=data["refresh_token"])
-        self.on_tokens(dict(self.tokens))
-        return True
+    def _refresh_tokens(self, failed_refresh: str | None = None) -> bool:
+        with self._token_lock:
+            cur_refresh = self.tokens.get("refresh_token")
+            if not cur_refresh:
+                return False
+            # Luồng khác đã xoay vòng token thành công trong lúc ta chờ khóa -> dùng token mới luôn
+            if failed_refresh is not None and cur_refresh != failed_refresh:
+                return True
+            rr = self.http.request("POST", REFRESH_PATH,
+                                   json={"refresh_token": cur_refresh})
+            if rr.status_code != 200:
+                return False
+            data = rr.json()
+            self.tokens.update(access_token=data["access_token"],
+                               refresh_token=data["refresh_token"])
+            self.on_tokens(dict(self.tokens))
+            return True
 
     def _call(self, method, path, **kw):
         for attempt in (0, 1):
-            headers = {"authorization": "Bearer " + self.tokens["access_token"]}
+            with self._token_lock:
+                acc = self.tokens["access_token"]
+                ref = self.tokens.get("refresh_token")
+            headers = {"authorization": "Bearer " + acc}
             r = self.http.request(method, path, headers=headers, **kw)
-            if r.status_code == 401 and attempt == 0 and self._refresh_tokens():
+            if r.status_code == 401 and attempt == 0 and self._refresh_tokens(failed_refresh=ref):
                 continue
             return r
         return r
@@ -87,6 +96,11 @@ class SyncClient:
             with self.lock:
                 self.core.record_event("override_granted", "add_time", int(minutes) * 60)
             self.api.notify("override_granted", {"minutes": minutes})
+        elif res == "applied" and cmd.get("type") == "pause":
+            minutes = (cmd.get("payload") or {}).get("minutes", 120)
+            with self.lock:
+                self.core.record_event("override_granted", "parent_pause", int(minutes) * 60)
+            self.api.notify("parent_pause", {"minutes": minutes})
         elif res == "applied" and cmd.get("type") == "wipe_cache":
             self.api.book.clear()
             self.api.cache.clear()
@@ -249,7 +263,9 @@ class SyncClient:
                 self.last_error = f"ws: {type(e).__name__}"
                 self.ws_log.append(("err", type(e).__name__, str(e)[:80]))
                 try:
-                    self._refresh_tokens()
+                    with self._token_lock:
+                        ref = self.tokens.get("refresh_token")
+                    self._refresh_tokens(failed_refresh=ref)
                 except Exception:
                     pass
             finally:

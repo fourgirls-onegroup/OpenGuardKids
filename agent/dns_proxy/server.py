@@ -413,17 +413,18 @@ class DNSProxyServer:
         if self._servers:
             raise RuntimeError("DNS proxy is already running")
         servers: dict[str, socketserver.BaseServer] = {}
-        # With bind_port=0 the OS picks the UDP port, and the same number may already be taken for TCP by another
-        # socket; ask again a few times. A fixed port that is busy is a configuration problem and fails at once.
+        # With bind_port=0 bind TCP first: on Windows (Hyper-V/WSL2/WinNAT) excluded port ranges apply
+        # to TCP, so letting the OS pick an ephemeral TCP port first avoids WinError 10013 when binding
+        # both TCP and UDP to the same port. A fixed port that is busy fails at once.
         attempts = 20 if self.config.bind_port == 0 else 1
         for attempt in range(1, attempts + 1):
             created: list[socketserver.BaseServer] = []
             try:
-                udp = _ThreadingUDPServer((self.config.bind_host, self.config.bind_port), _UDPHandler)
-                created.append(udp)
-                port = udp.server_address[1]
-                tcp = _ThreadingTCPServer((self.config.bind_host, port), _TCPHandler)
+                tcp = _ThreadingTCPServer((self.config.bind_host, self.config.bind_port), _TCPHandler)
                 created.append(tcp)
+                port = tcp.server_address[1]
+                udp = _ThreadingUDPServer((self.config.bind_host, port), _UDPHandler)
+                created.append(udp)
                 servers.update(udp=udp, tcp=tcp)
                 break
             except OSError:

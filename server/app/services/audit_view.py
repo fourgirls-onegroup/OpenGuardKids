@@ -53,6 +53,8 @@ def summarize(action: str, old, new) -> str:
             return "Mở khóa máy"
         if t == "add_time":
             return f"Cộng thêm {(new.get('payload') or {}).get('minutes', 15)} phút"
+        if t == "pause":
+            return f"Bật chế độ tạm nghỉ kiểm soát trong {(new.get('payload') or {}).get('minutes', 120)} phút"
         return "Gửi lệnh tới máy"
     if action == "device_enrolled":
         return f"Ghép đôi thiết bị mới: {(new or {}).get('device_name', '')}".strip()

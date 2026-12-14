@@ -132,15 +132,23 @@ def start_sync(core, api, base_url, tokens, ca_file=None, interval=60.0, on_toke
     sc = SyncClient(core, http, tokens, api, on_tokens=on_tokens, dns=dns)
     ws_url = base_url.replace("https://", "wss://").replace("http://", "ws://") + "/commands/ws"
 
+    def _open_ws(url: str, **kw):
+        try:
+            return connect(url, legacy=True, **kw)
+        except TypeError:
+            return connect(url, **kw)
+
     def factory():
-        kw = {"additional_headers": {"Authorization": "Bearer " + tokens["access_token"]}}
+        with sc._token_lock:
+            acc = tokens["access_token"]
+        kw = {"additional_headers": {"Authorization": "Bearer " + acc}}
         if ws_url.startswith("wss"):
             sctx = build_ssl_context(ca_file)
             try:
-                return _WsAdapter(connect(ws_url, ssl=sctx, **kw))
+                return _WsAdapter(_open_ws(ws_url, ssl=sctx, **kw))
             except TypeError:                            # websockets cũ dùng tên ssl_context
-                return _WsAdapter(connect(ws_url, ssl_context=sctx, **kw))
-        return _WsAdapter(connect(ws_url, **kw))
+                return _WsAdapter(_open_ws(ws_url, ssl_context=sctx, **kw))
+        return _WsAdapter(_open_ws(ws_url, **kw))
 
     threading.Thread(target=sc.run, args=(interval,), daemon=True, name="ogk-sync").start()
     threading.Thread(target=sc.ws_loop, args=(factory,), daemon=True, name="ogk-ws").start()

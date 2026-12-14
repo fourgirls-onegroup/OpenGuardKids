@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -61,4 +62,8 @@ app.include_router(child_requests.router)
 _DASH = Path(__file__).resolve().parents[2] / "dashboard"
 if _DASH.is_dir():
     app.mount("/dashboard", StaticFiles(directory=_DASH, html=True), name="dashboard")
+
+    @app.get("/", include_in_schema=False)
+    def root_redirect():
+        return RedirectResponse(url="/dashboard/")
 

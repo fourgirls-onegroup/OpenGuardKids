@@ -86,20 +86,76 @@ class TcpTransport(_ThreadedTransport):  # dùng cho test
 
 class PipeTransport(_ThreadedTransport):  # Windows
     def __init__(self, name=r"\\.\pipe\ogk-agent"):
+        import pywintypes
+        import win32event
         import win32file
         self._w = win32file
-        self._h = win32file.CreateFile(name, win32file.GENERIC_READ | win32file.GENERIC_WRITE,
-                                       0, None, win32file.OPEN_EXISTING, 0, None)
+        self._ev = win32event
+        self._pywin = pywintypes
+        self._err = pywintypes.error
+        self._closed = False
+        self._r_event = win32event.CreateEvent(None, True, False, None)
+        self._w_event = win32event.CreateEvent(None, True, False, None)
+        self._w_lock = threading.Lock()
+        try:
+            # FILE_FLAG_OVERLAPPED bắt buộc để thread _pump() đọc song song với send_line() ghi mà không deadlock
+            self._h = win32file.CreateFile(
+                name,
+                win32file.GENERIC_READ | win32file.GENERIC_WRITE,
+                0,
+                None,
+                win32file.OPEN_EXISTING,
+                win32file.FILE_FLAG_OVERLAPPED,
+                None,
+            )
+        except pywintypes.error as exc:
+            win32file.CloseHandle(self._r_event)
+            win32file.CloseHandle(self._w_event)
+            raise ConnectionError(str(exc)) from exc
         super().__init__()
 
-    def _read_chunk(self): return self._w.ReadFile(self._h, 4096)[1]
-    def send_line(self, s): self._w.WriteFile(self._h, (s + "\n").encode("utf-8"))
+    def _read_chunk(self):
+        buf = self._w.AllocateReadBuffer(4096)
+        ov = self._pywin.OVERLAPPED()
+        ov.hEvent = self._r_event
+        self._ev.ResetEvent(self._r_event)
+        try:
+            hr, _ = self._w.ReadFile(self._h, buf, ov)
+            if hr == 997:  # ERROR_IO_PENDING
+                self._ev.WaitForSingleObject(self._r_event, self._ev.INFINITE)
+            n = self._w.GetOverlappedResult(self._h, ov, False)
+            return bytes(buf[:n])
+        except self._err as exc:
+            raise ConnectionError(str(exc)) from exc
+
+    def send_line(self, s):
+        payload = (s + "\n").encode("utf-8")
+        with self._w_lock:
+            ov = self._pywin.OVERLAPPED()
+            ov.hEvent = self._w_event
+            self._ev.ResetEvent(self._w_event)
+            try:
+                hr, _ = self._w.WriteFile(self._h, payload, ov)
+                if hr == 997:  # ERROR_IO_PENDING
+                    self._ev.WaitForSingleObject(self._w_event, self._ev.INFINITE)
+                self._w.GetOverlappedResult(self._h, ov, False)
+            except self._err as exc:
+                raise ConnectionError(str(exc)) from exc
 
     def close(self):
+        if self._closed:
+            return
+        self._closed = True
         try:
-            self._w.CloseHandle(self._h)
+            self._w.CancelIoEx(self._h, None)
         except Exception:
             pass
+        for handle in (getattr(self, "_h", None), getattr(self, "_r_event", None), getattr(self, "_w_event", None)):
+            if handle is not None:
+                try:
+                    self._w.CloseHandle(handle)
+                except Exception:
+                    pass
 
 
 class IpcClient:

@@ -103,7 +103,15 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
                         return
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
             link = start_link(core, data_dir, log)          # PHẢI gọi trước run_loop: nó bọc core.tick
-            n = run_loop(core, lambda s: self._wait_stop(s) or link.should_stop(), log=log)
+            def _should_stop(s: float) -> bool:
+                if self._wait_stop(s):
+                    return True
+                if link.should_stop():
+                    log.warning("Tray UI không hoạt động quá %ss — Agent tự dừng theo nguyên tắc chống chạy lén (NT1/F5)",
+                                link._limit)
+                    return True
+                return False
+            n = run_loop(core, _should_stop, log=log)
             log.info("Vòng lặp kết thúc sau %d lần cập nhật", n)
         except Exception:
             log.exception("Dịch vụ dừng vì lỗi không lường trước")
@@ -129,9 +137,18 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "debug":
         data_dir = default_data_dir()
         log = setup_logging(data_dir)
+        if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
+                   for h in log.handlers):
+            ch = logging.StreamHandler(sys.stdout)
+            ch.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+            log.addHandler(ch)
 
         receiver = IdleReceiver(active_session=_active_console)
-        receiver.start()
+        try:
+            receiver.start()
+            log.info("Đang nghe báo cáo không-thao-tác ở %s:%d", receiver.host, receiver.port)
+        except OSError as e:
+            log.warning("Không mở được cổng nhận báo cáo không-thao-tác (%s): coi như trẻ luôn đang dùng máy", e)
 
         activity = ServiceActivitySource(
             SessionState(), receiver, _active_console, _connect_state
@@ -140,11 +157,19 @@ if __name__ == "__main__":
         core = None
         link = None
         try:
-            log.info("Chạy thử dịch vụ ở chế độ debug")
+            log.info("Chạy thử dịch vụ ở chế độ debug (thư mục dữ liệu: %s)", data_dir)
             core = build_core(data_dir, activity=activity, log=log)
-            log.info("Đã nạp cấu hình thử")
+            log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
             link = start_link(core, data_dir, log)
-            run_loop(core, lambda seconds: _debug_wait(seconds) or link.should_stop(), log=log)
+            def _debug_stop(seconds: float) -> bool:
+                if _debug_wait(seconds):
+                    return True
+                if link.should_stop():
+                    log.warning("Tray UI không hoạt động quá %ss — Agent tự dừng theo nguyên tắc chống chạy lén (NT1/F5)",
+                                link._limit)
+                    return True
+                return False
+            run_loop(core, _debug_stop, log=log)
         except KeyboardInterrupt:
             log.info("Đã nhận Ctrl+C, đang dừng debug")
         except Exception:

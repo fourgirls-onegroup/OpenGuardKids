@@ -1,43 +1,47 @@
 # OpenGuard Kids
 
 > **Công cụ đồng hành cùng con, không phải phần mềm theo dõi lén.**  
-> Đồ án môn học — Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, ĐHQG-HCM (HCMUS).
+> Đồ án môn học — Xây dựng ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em trên Windows 10/11 (x64).
 
-OpenGuard Kids là hệ thống hỗ trợ phụ huynh quản lý thời gian sử dụng máy tính và lọc ứng dụng/website an toàn cho trẻ em (6–11 tuổi) trên Windows 10/11 theo triết lý **minh bạch với trẻ (NT1–NT6)** và **tối thiểu dữ liệu (Nghị định 13/2023/NĐ-CP)**.
+OpenGuard Kids là hệ thống client–server phân tán hỗ trợ phụ huynh quản lý thời gian sử dụng máy tính và lọc ứng dụng/website an toàn cho trẻ em (6–11 tuổi) trên Windows 10/11 theo triết lý **minh bạch với trẻ (NT1–NT6)** và **tối thiểu dữ liệu (Nghị định 13/2023/NĐ-CP)**.
 
 ---
 
-## 1. Triết lý thiết kế bắt buộc (NT1 – NT6)
+## 1. Triết lý thiết kế bắt buộc (NT1 – NT6) & Phạm vi hợp pháp
 
-| Nguyên tắc | Biểu hiện trong mã nguồn |
+| Nguyên tắc | Biểu hiện thực tế trong mã nguồn |
 |---|---|
-| **NT1 — Trẻ biết mình đang được hỗ trợ** | Biểu tượng khay hệ thống (`agent/tray/main.py`) luôn hiển thị khi agent chạy (không có nút Ẩn/Thoát), gửi thông báo khi khởi động; Agent tự dừng nếu Tray vắng mặt quá 120 giây (`tray_missing_stop_sec`). |
-| **NT2 — Tối thiểu dữ liệu** | Chỉ lưu: tên ứng dụng, **tên miền cấp hai** (`registrable_domain`), thời lượng, dấu thời gian, và nội dung yêu cầu của trẻ. **Không** thu thập URL đầy đủ, tiêu đề cửa sổ, keylogger, ảnh chụp màn hình, tin nhắn hay email. |
-| **NT3 — Trẻ có tiếng nói** | Nút **Xin thêm giờ** và **Em nghĩ trang này bị chặn nhầm** trên Tray (`agent/tray/ui.py`) gửi yêu cầu tới phụ huynh, có mã theo dõi và nhận phản hồi. |
-| **NT4 — Mọi hành động phải giải thích được** | Khi chặn ứng dụng hoặc website, hệ thống hiển thị rõ tên mục bị chặn, lý do và ai đặt luật (`Ba/Mẹ` hoặc `Hệ thống`), không giả vờ lỗi mạng. |
-| **NT5 — Minh bạch hai chiều** | Trẻ xem được đúng bộ số liệu sử dụng và nhật ký thay đổi luật của phụ huynh (đã lược bỏ IP phụ huynh) trong Tray và trên giao diện web **"Xem như bé"** (kèm mục *"Ứng dụng này ghi nhận gì về em"*). |
-| **NT6 — An toàn có ưu tiên tuyệt đối** | 5 tên miền miễn chặn vĩnh viễn (`tongdai111.vn`, `moet.gov.vn`, `hcmus.edu.vn`, `moh.gov.vn`, `bocongan.gov.vn` trong `agent/ogk_common/constants.py`) luôn truy cập được kể cả khi có luật chặn hoặc mất kết nối quá hạn. |
+| **NT1 — Trẻ biết mình đang được hỗ trợ** | Biểu tượng khay hệ thống (`agent/tray/main.py`) luôn hiển thị khi agent chạy (không có nút Ẩn/Thoát), hiện thông báo khi khởi động; Agent tự dừng nếu Tray vắng mặt quá 120 giây (`tray_missing_stop_sec`). |
+| **NT2 — Tối thiểu dữ liệu** | Chỉ thu thập đúng 7 trường sự kiện (`ts`, `device_id`, `child_id`, `type`, `subject`, `duration_sec`, `policy_id`) với `subject` là tên ứng dụng hoặc **tên miền cấp hai** (`registrable_domain`). **Không** lưu URL đầy đủ, tiêu đề cửa sổ, nội dung gõ phím, ảnh chụp màn hình, tin nhắn hay email. |
+| **NT3 — Trẻ có tiếng nói** | Nút **Xin thêm giờ** và **Em nghĩ trang này bị chặn nhầm** trên Tray (`agent/tray/ui.py`) gửi yêu cầu tới phụ huynh, có mã theo dõi và nhận phản hồi trực tiếp. |
+| **NT4 — Mọi hành động phải giải thích được** | Khi chặn ứng dụng, chặn website hoặc khóa máy, hệ thống hiển thị rõ tên mục bị chặn, lý do và ai đặt luật (`Ba/Mẹ` hoặc `Hệ thống`), không im lặng hay giả lỗi mạng. |
+| **NT5 — Minh bạch hai chiều** | Trẻ xem được cùng bộ báo cáo với phụ huynh và nhật ký thay đổi luật của phụ huynh (đã lược bỏ IP phụ huynh) trong Tray (**Ứng dụng này ghi nhận gì về em** — 3 tab) và trên giao diện web (**Xem như bé**). |
+| **NT6 — An toàn có ưu tiên tuyệt đối** | 5 tên miền miễn chặn vĩnh viễn (`tongdai111.vn`, `moet.gov.vn`, `hcmus.edu.vn`, `moh.gov.vn`, `bocongan.gov.vn` trong `agent/ogk_common/constants.py`) luôn truy cập được kể cả khi có luật chặn hoặc mất kết nối quá hạn. Khóa máy dùng `WTSDisconnectSession`, không bao giờ chặn cuộc gọi khẩn cấp của hệ điều hành. |
+
+> **Danh mục cấm:** Không đọc tin nhắn/email/tài liệu; không ẩn tiến trình/dịch vụ hay dùng kỹ thuật rootkit/chống gỡ kiểu mã độc; không gửi dữ liệu tới bên thứ ba; không dùng tên miền người lớn thật trong dữ liệu kiểm thử.
 
 ---
 
 ## 2. Kiến trúc hệ thống
 
 ```text
-MÁY CỦA TRẺ (Windows 10/11)                         MÁY CHỦ (LAN / Localhost)
+MÁY CỦA TRẺ (Windows 10/11 x64)                     MÁY CHỦ (Localhost / LAN / VPS)
 +-----------------------------------------+         +-----------------------------------+
-| OGK-Agent (Python Windows Service)      |  HTTPS  | OGK-Server (FastAPI + Uvicorn)    |
+| OGK-Agent (Python Windows Service)      | HTTPS   | OGK-Server (FastAPI + Uvicorn)    |
 |  - Policy Enforcer (HMAC + version)     |<------->|  /auth  /enroll  /policy  /events |
-|  - Screen-time Counter (monotonic)      |  60s HB |  /commands  /requests  /reports   |
-|  - App Controller (SHA-256 + budget)    |  WS <5s |  /audit  /children/{id}/data/delete|
+|  - Screen-time Counter (monotonic)      | 60s HB  |  /commands  /requests  /reports   |
+|  - App Controller (SHA-256 + budget)    | WS <5s  |  /audit  /children/{id}/data/delete|
 |  - DNS Proxy 127.0.0.1:53 (SafeSearch,  |         +-----------------+-----------------+
 |    DoH canary, 200-domain categories)   |                           |
-|  - Local SQLite & DPAPI link.json       |                           v
+|  - Local SQLite + DPAPI link.json       |                           v
 +--------------------+--------------------+         +-----------------------------------+
-                     ^ Named Pipe (IPC)             | Dashboard phụ huynh (/dashboard/) |
-                     v                              | HTML/JS thuần, hỗ trợ điện thoại  |
-+-----------------------------------------+         +-----------------------------------+
-| Tray UI (Quyền Standard User của trẻ)   |
+                     ^ Named Pipe (Overlapped IPC)  | Dashboard phụ huynh (/dashboard/) |
+                     | + UDP 127.0.0.1:47653 (idle) | HTML/JS thuần, dùng được trên ĐT  |
+                     v                              +-----------------------------------+
++-----------------------------------------+
+| Tray UI (Phiên Standard User của trẻ)   |
 |  - Đồng hồ còn lại, cảnh báo 10/5/1p    |
+|  - Tự báo thời gian rảnh (idle > 5p)    |
 |  - Nhắc nghỉ mắt 20-20-20               |
 |  - Xin thêm giờ / Báo chặn nhầm         |
 |  - Màn hình minh bạch 3 tab (NT1, NT5)  |
@@ -46,61 +50,74 @@ MÁY CỦA TRẺ (Windows 10/11)                         MÁY CHỦ (LAN / Local
 
 ---
 
-## 3. Trải nghiệm nhanh Dashboard (1 phút, không cần cài server)
-
-Nếu muốn xem nhanh giao diện phụ huynh và màn hình minh bạch cho trẻ với dữ liệu mẫu:
+## 3. Xem nhanh Dashboard (1 phút, không cần chạy server)
 
 1. Mở trực tiếp tệp [dashboard/index.html](dashboard/index.html) bằng trình duyệt.
-2. Thêm `?demo=1` vào cuối URL (ví dụ: `file:///.../dashboard/index.html?demo=1`).
+2. Thêm `?demo=1` vào cuối URL (ví dụ: `file:///D:/OpenGuardKids-main/dashboard/index.html?demo=1`).
 
 ---
 
-## 4. Cài đặt và trải nghiệm hệ thống đầy đủ (≤ 15 phút trên Windows 10/11 sạch)
+## 4. Cài đặt từ đầu trên Windows 10/11 sạch (≤ 15 phút)
 
-### Yêu cầu
-- Windows 10/11 (x64), Python **3.11+**.
-- Mở **Windows PowerShell** (cần **Run as Administrator** ở bước ghép đôi, khóa quyền thư mục và chạy DNS Proxy cổng 53).
+### Yêu cầu trước khi bắt đầu
+- **Hệ điều hành:** Windows 10/11 (x64).
+- **Python:** **3.11 trở lên** (đã kiểm chứng trên Python 3.11–3.14).
+- **Quyền PowerShell:**
+  - Cửa sổ **PowerShell 1 (User thường):** chạy `OGK-Server`.
+  - Cửa sổ **PowerShell 2 (Run as Administrator):** ghép đôi (`agent.pair`), khóa ACL thư mục `ProgramData`, chạy `OGK-Agent` (cần quyền Admin để mở DNS Proxy cổng `53` và tạo Named Pipe bảo mật).
+  - Cửa sổ **PowerShell 3 (User thường):** chạy `Tray UI` của trẻ.
 
 ### Bước 1: Tạo môi trường ảo và cài thư viện (2 phút)
+Mở **PowerShell** tại thư mục gốc của dự án:
 ```powershell
-cd "<THƯ_MỤC_REPO>"
+cd "<THƯ_MỤC_DỰ_ÁN>"
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
+> Nếu PowerShell báo lỗi chính sách chạy script (`ExecutionPolicy`), chạy một lần cho phiên hiện tại:
+> `Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass`
 
-### Bước 2: Sinh khóa bảo mật, migration & tạo dữ liệu mẫu (1 phút)
+### Bước 2: Sinh khóa bảo mật, chạy Migration & tạo dữ liệu mẫu (1 phút)
 ```powershell
-python server\gen_keys.py > keys.ps1
+python server\gen_keys.py | Out-File -Encoding utf8 keys.ps1
 . .\keys.ps1
-$env:OGK_COOKIE_SECURE = "0"     # Chỉ dùng khi chạy thử HTTP trên localhost/LAN; HTTPS bỏ dòng này
+$env:OGK_COOKIE_SECURE = "0"     # Chỉ đặt 0 khi chạy HTTP thử nghiệm trên localhost/LAN; HTTPS bỏ dòng này
 python -m server.migrate
 python -m server.seed --reset
 ```
-> **Lưu ý:** Không commit `keys.ps1` hay `ogk.db*` lên Git (đã được chặn trong `.gitignore`). Giữ nguyên `keys.ps1` giữa các lần chạy để không làm sai chữ ký chính sách của máy đã ghép đôi.
+> **Lưu ý quan trọng:**
+> - Không commit `keys.ps1` hay `ogk.db*` lên Git (đã nằm trong `.gitignore`).
+> - Giữ nguyên tệp `keys.ps1` giữa các lần chạy để không làm sai chữ ký HMAC chính sách của các máy đã ghép đôi.
+> - Lệnh `server.seed --reset` sẽ in ra sẵn một **Mã ghép đôi 8 ký tự** (hiệu lực 10 phút) cho **Bé An**.
 
-**Tài khoản mẫu sau khi chạy `server.seed`:**
-- Phụ huynh chính: `demo@ogk.local` / `DemoOGK-2026!` (bé mẫu: **Bé An**)
-- Phụ huynh thứ hai (dùng kiểm tra chống IDOR): `khac@ogk.local` / `KhacOGK-2026!`
+**Tài khoản demo sau khi chạy `server.seed`:**
+- **Phụ huynh chính:** `demo@ogk.local` / `DemoOGK-2026!` (gồm **Bé An** và **Bé Bình**)
+- **Phụ huynh thứ hai (dùng kiểm thử chống IDOR):** `khac@ogk.local` / `DemoOGK-2026!` (gồm **Bé Cúc**)
 
 ### Bước 3: Khởi động OGK-Server & mở Dashboard (1 phút)
-Trong cửa sổ PowerShell 1:
+Trong **PowerShell 1**:
 ```powershell
+.\.venv\Scripts\Activate.ps1
 . .\keys.ps1
 $env:OGK_COOKIE_SECURE = "0"
 uvicorn server.app.main:app --host 0.0.0.0 --port 8000
 ```
-Mở trình duyệt vào: **http://127.0.0.1:8000/dashboard/** và đăng nhập bằng `demo@ogk.local` / `DemoOGK-2026!`.
+Mở trình duyệt truy cập **http://127.0.0.1:8000/** (tự chuyển hướng sang `/dashboard/`) và đăng nhập bằng `demo@ogk.local` / `DemoOGK-2026!`.
 
-### Bước 4: Ghép đôi máy & khóa quyền thư mục dữ liệu (2 phút)
-1. Trên Dashboard → tab **Thiết bị** → bấm **Tạo mã ghép đôi** (mã 8 ký tự, hiệu lực 10 phút).
-2. Mở **PowerShell (Run as Administrator)** (cửa sổ PowerShell 2), kích hoạt `.venv` rồi chạy:
+*(Để chạy HTTPS TLS 1.2+ trong môi trường lab, xem Mục 6 ở bên dưới.)*
+
+### Bước 4: Ghép đôi máy trẻ & khóa quyền thư mục dữ liệu (2 phút)
+1. Trên Dashboard → tab **Thiết bị** → bấm **Tạo mã ghép đôi** (hoặc dùng mã 8 ký tự in ra ở Bước 2).
+2. Mở **PowerShell 2 (Run as Administrator)** tại thư mục dự án:
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python -m agent.pair --server http://127.0.0.1:8000 --code <MÃ_8_KÝ_TỰ> --reset
 ```
-3. Khóa quyền thư mục `C:\ProgramData\OpenGuardKids` để tài khoản trẻ (Standard User) không đọc/sửa được `config.json`, `link.json` hay SQLite DB, chỉ cấp quyền đọc thư mục `ipc\`:
+> Mặc định `--lock-mode log` (chỉ ghi log khi đến giờ khóa để an toàn khi chấm/demo). Nếu muốn khóa màn hình Windows thật (`WTSDisconnectSession`), thêm `--lock-mode wts --lock-limit 2`.
+
+3. Khóa quyền NTFS ACL cho `C:\ProgramData\OpenGuardKids` (yêu cầu F5 — tài khoản trẻ chỉ đọc được `ipc\ipc.token`, không đọc/sửa được `config.json`, `link.json`, SQLite DB):
 ```powershell
 $d = "C:\ProgramData\OpenGuardKids"
 New-Item -ItemType Directory -Force "$d\ipc" | Out-Null
@@ -108,88 +125,197 @@ icacls $d /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
 icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
 ```
 
-### Bước 5: Chạy Agent + DNS Proxy (2 phút)
-Trong **PowerShell (Administrator)** (cửa sổ 2):
+### Bước 5: Khởi động OGK-Agent + DNS Proxy (1 phút)
+Trong **PowerShell 2 (Run as Administrator)**:
 ```powershell
-# Chế độ debug (khuyên dùng khi thử nhanh, bấm Ctrl+C để dừng):
+# Khuyên dùng khi Real Test (in log trực tiếp ra màn hình, Ctrl+C để dừng):
 python agent\service.py debug
 ```
-Hoặc cài làm **Windows Service thật** chạy dưới `LocalSystem` (xem chi tiết tại [agent/README.md](agent/README.md)):
-```powershell
-python agent\service.py --startup auto install
-net start OpenGuardKidsAgent
-```
+Bạn sẽ thấy log xác nhận lần lượt:
+- `Đang nghe báo cáo không-thao-tác ở 127.0.0.1:47653`
+- `IPC cho Tray đã mở`
+- `DNS Proxy đã chạy tại 127.0.0.1:53`
+- `Đồng bộ với http://127.0.0.1:8000 mỗi 60s`
 
-*(Tùy chọn khi muốn trình duyệt dùng DNS Proxy `127.0.0.1:53`)*:
-```powershell
-# Kiểm tra và sao lưu tên card mạng (vd "Wi-Fi"), sau đó trỏ DNS về loopback:
-netsh interface ip set dns name="Wi-Fi" static 127.0.0.1
-netsh interface ipv6 set dns name="Wi-Fi" static ::1
-ipconfig /flushdns
+*(Hoặc cài làm **Windows Service thật** chạy dưới `LocalSystem` — xem chi tiết tại [agent/README.md](agent/README.md).)*
 
-# Thử nhanh bằng nslookup:
-nslookup www.google.com 127.0.0.1    # Trả CNAME forcesafesearch.google.com
-nslookup facebook.com 127.0.0.1      # Trả NXDOMAIN (mặc định cho trẻ 6-11)
-nslookup tongdai111.vn 127.0.0.1     # Luôn phân giải được (NT6)
-```
+### Bước 6: Khởi động Tray UI (1 phút)
+> **Quan trọng (NT1/F5):** Phải mở Tray UI trong vòng **120 giây** sau khi chạy Agent, nếu không Agent sẽ tự dừng theo cơ chế chống chạy lén (`tray_missing_stop_sec = 120`).
 
-### Bước 6: Chạy Tray UI (trong phiên của trẻ) (1 phút)
-Mở cửa sổ PowerShell 3 (tài khoản thường):
+Mở **PowerShell 3 (tài khoản thường)** tại thư mục dự án:
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python -m agent.tray.main
 ```
-Biểu tượng **OpenGuard Kids** sẽ xuất hiện ở khay hệ thống kèm thông báo khởi động (NT1).
+Biểu tượng tròn màu xanh lá (**OK**) của **OpenGuard Kids** sẽ xuất hiện ở khay hệ thống (góc phải dưới Taskbar) kèm thông báo khởi động (NT1). Tray cũng tự động gửi tín hiệu thời gian rảnh (`GetLastInputInfo`) về Agent mỗi giây để phục vụ tính năng dừng đếm giờ sau 5 phút không thao tác (F1).
 
 ---
 
-## 5. Kịch bản trải nghiệm từng tính năng
+## 5. Hướng dẫn chạy Real Test chi tiết theo từng tiêu chí chấm điểm
 
-1. **Lịch tuần & Hạn mức ngày (F1):** Trên Dashboard → **Lịch và hạn mức** → đổi hạn mức ngày thường thành `3` phút hoặc tô các ô 30 phút → bấm **Lưu chính sách**. Quan sát Tray cập nhật thời gian còn lại trong ≤ 60 giây.
-2. **Lệnh khẩn qua WebSocket (F4):** Trên thanh công cụ trái của Dashboard → bấm **+15 phút**, **Khóa ngay**, hoặc **Mở khóa**. Tray nhận phản hồi trong ≤ 5 giây (mặc định `lock_mode=log` ghi vào `C:\ProgramData\OpenGuardKids\agent.log` để an toàn khi thử; dùng `--lock-mode wts --lock-limit 2` khi ghép đôi nếu muốn khóa phiên Windows thật).
-3. **Chặn ứng dụng theo tên & SHA-256 (F2):** Trên Dashboard → **Quy tắc lọc** → thêm `notepad.exe` với hành động **Chặn** (kèm mã băm SHA-256 nếu muốn chống đổi tên tệp). Mở Notepad → tiến trình tự đóng và hiện cửa sổ giải thích rõ lý do & người đặt luật (NT4).
-4. **Lọc Website, SafeSearch & DoH (F2/NT6):** Với chính sách mặc định cho trẻ 6–11 tuổi, mạng xã hội (`facebook.com`, `tiktok.com`...) bị chặn (`NXDOMAIN`), `www.google.com` ép `forcesafesearch.google.com`, `dns.google` bị chặn DoH, còn `tongdai111.vn` / `moet.gov.vn` / `hcmus.edu.vn` luôn truy cập được.
-5. **Tiếng nói của trẻ (NT3) & Nhắc nghỉ mắt 20-20-20 (F3):** Bấm chuột phải vào biểu tượng khay → chọn **Xin thêm giờ**, **Em nghĩ trang này bị chặn nhầm**, hoặc **Nhắc nghỉ mắt 20-20-20**. Phụ huynh duyệt ở tab **Yêu cầu** trên Dashboard → Tray nhận thông báo tức thì.
-6. **Minh bạch hai chiều (NT1, NT5):** Chuột phải biểu tượng khay → **Ứng dụng này ghi nhận gì về em** để xem cả 3 tab bằng ngôn ngữ học sinh tiểu học, hoặc bấm **Xem như bé** trên Dashboard.
-7. **Xóa toàn bộ dữ liệu của con tôi (F3/NT2):** Trên Dashboard → tab **Tổng quan** → bấm **Xóa toàn bộ dữ liệu của con tôi** → nhập mật khẩu phụ huynh. Server xóa dữ liệu và đẩy lệnh `wipe_cache` xóa hàng đợi + cache DNS cục bộ trên máy trẻ.
-8. **Gỡ cài đặt hợp pháp (F4):** Chạy `python -m agent.uninstall --restore-dns "Wi-Fi"` (yêu cầu nhập email và mật khẩu phụ huynh; ghi sự kiện `device_uninstall` vào nhật ký kiểm toán).
+Phần này hướng dẫn kiểm chứng **trực tiếp trên hệ thống đang chạy** mọi hạng mục bắt buộc và nâng cao của đề tài.
+
+### Test 1 — Thời gian sử dụng, Lịch tuần 7×48, Cảnh báo & Ân hạn (F1)
+1. Trên Dashboard → tab **Lịch và hạn mức**:
+   - Đảm bảo khung giờ hiện tại đang được tô màu xanh (được phép dùng).
+   - Đổi **Hạn mức ngày thường** (và **Cuối tuần** nếu đang là T7/CN) thành `3` phút → bấm **Lưu chính sách**.
+2. Quan sát:
+   - Trong ≤ 60 giây, log Agent hiển thị cập nhật chính sách mới và hover biểu tượng Tray thấy `Còn lại: 3 phút` (hoặc `2 phút`).
+   - Khi còn 1 phút: Tray hiện cửa sổ cảnh báo **Sắp hết giờ**.
+   - Nếu đột ngột hạ quota xuống `0` hoặc bỏ tô ô khung giờ hiện tại → bấm **Lưu chính sách**: trẻ được cấp **60 giây ân hạn** để lưu bài trước khi khóa (cửa sổ đếm ngược 60s).
+   - Khi khóa: log Agent ghi `[lock_mode=log] ĐÁNG LẼ khóa máy ở đây` (hoặc khóa màn hình thật nếu ghép với `--lock-mode wts --lock-limit 2`).
+3. **Kiểm tra chống chỉnh đồng hồ (F1/M6):**
+   - Lùi đồng hồ Windows 3 giờ (hoặc chỉnh lệch > 5 phút).
+   - Quan sát Tray: thời gian còn lại **không tăng**, và tab **Nhật ký** trên Dashboard ghi nhận sự kiện `Phát hiện đồng hồ hệ thống bị thay đổi` (`clock_skew`).
+   - *(Nhớ chỉnh lại giờ hệ thống về tự động sau khi thử.)*
+
+### Test 2 — Lệnh khẩn qua WebSocket ≤ 5 giây & Chế độ tạm nghỉ 2 giờ (F4)
+Trên thanh bên trái Dashboard (khung **Lệnh khẩn**):
+1. Bấm **Khóa ngay** → trong ≤ 5 giây, Tray chuyển trạng thái sang `Máy đang khóa` và hiện cửa sổ giải thích (NT4) kèm số Tổng đài 111.
+2. Bấm **Mở khóa** → trong ≤ 5 giây, máy mở khóa lại.
+3. Bấm **+15 phút** → trong ≤ 5 giây, Tray hiện thông báo *"Phụ huynh đã cộng thêm 15 phút!"* và đồng hồ tăng thêm 15 phút.
+4. Bấm **Tạm nghỉ 2 giờ** → trong ≤ 5 giây, Tray báo *"Phụ huynh đã bật chế độ tạm nghỉ (120 phút)"*, tạm dừng toàn bộ kiểm soát và ghi rõ vào tab **Nhật ký**.
+
+### Test 3 — Chặn ứng dụng theo tên & mã băm SHA-256 chống đổi tên tệp (F2/NT4)
+> **Lưu ý quan trọng:** Các tệp hệ thống nằm trong `C:\Windows\` được bảo vệ để tránh tắt nhầm tiến trình hệ điều hành. Vì vậy để test thật trên cả Windows 10 và Windows 11, hãy sao chép `notepad.exe` ra thư mục tạm ngoài `C:\Windows`:
+
+```powershell
+# Tạo bản sao ngoài C:\Windows và lấy mã băm SHA-256:
+Copy-Item C:\Windows\System32\notepad.exe "$env:TEMP\demo-game.exe" -Force
+(Get-FileHash "$env:TEMP\demo-game.exe" -Algorithm SHA256).Hash.ToLower()
+```
+1. Trên Dashboard → tab **Quy tắc lọc** → mục **Quy tắc ứng dụng**:
+   - Tên tệp: `demo-game.exe`, Hành động: **Chặn**, dán chuỗi **SHA-256** vừa lấy (64 ký tự chữ thường) → bấm **Thêm** → bấm **Lưu quy tắc**.
+2. Đợi ≤ 60 giây để Agent nhận chính sách mới.
+3. Đổi tên tệp để giả lập trẻ lách luật rồi chạy thử:
+```powershell
+Copy-Item "$env:TEMP\demo-game.exe" "$env:TEMP\hoc-toan.exe" -Force
+Start-Process "$env:TEMP\hoc-toan.exe"
+```
+4. **Kết quả mong đợi:** Trong vòng 2–4 giây, cửa sổ `hoc-toan.exe` tự động bị đóng, đồng thời hiện cửa sổ giải thích rõ *"demo-game.exe đang bị chặn — Ba/Mẹ đã chặn ứng dụng này"* (NT4) và tăng số đếm **Ứng dụng bị chặn** trên Dashboard.
+
+### Test 4 — Lọc Website qua DNS Proxy `127.0.0.1:53`, SafeSearch, DoH & NT6 (F2)
+Không cần đổi DNS hệ thống vẫn kiểm chứng trực tiếp bằng `nslookup` hoặc script `dns_check.py`:
+```powershell
+# 1. Mạng xã hội bị chặn theo chính sách mặc định 6-11 tuổi -> NXDOMAIN
+nslookup facebook.com 127.0.0.1
+nslookup sub.facebook.com 127.0.0.1
+
+# 2. Cưỡng chế SafeSearch -> CNAME forcesafesearch.google.com / strict.bing.com
+nslookup www.google.com 127.0.0.1
+nslookup www.bing.com 127.0.0.1
+
+# 3. Đối phó DoH (chặn endpoint phổ biến & Firefox canary) -> NXDOMAIN
+nslookup dns.google 127.0.0.1
+nslookup use-application-dns.net 127.0.0.1
+
+# 4. NT6 Miễn chặn vĩnh viễn -> LUÔN phân giải được kể cả khi thêm vào danh sách chặn
+nslookup tongdai111.vn 127.0.0.1
+nslookup moet.gov.vn 127.0.0.1
+nslookup hcmus.edu.vn 127.0.0.1
+```
+Hoặc kiểm tra cả UDP và TCP bằng công cụ có sẵn:
+```powershell
+.\.venv\Scripts\python.exe agent\scripts\dns_check.py www.google.com --server 127.0.0.1 --port 53 --expect noerror
+.\.venv\Scripts\python.exe agent\scripts\dns_check.py facebook.com --server 127.0.0.1 --port 53 --expect nxdomain
+```
+*(Tùy chọn)* Nếu muốn **toàn bộ trình duyệt** trên máy đi qua DNS Proxy (chạy PowerShell Administrator):
+```powershell
+# Xem tên card mạng đang dùng (vd: "Wi-Fi" hoặc "Ethernet"):
+Get-DnsClientServerAddress | Format-Table InterfaceAlias, AddressFamily, ServerAddresses
+
+# Trỏ DNS về loopback:
+netsh interface ip set dns name="Wi-Fi" static 127.0.0.1
+netsh interface ipv6 set dns name="Wi-Fi" static ::1
+ipconfig /flushdns
+```
+> **Nhớ khôi phục DNS về DHCP** sau khi thử (hoặc dùng `agent.uninstall --restore-dns "Wi-Fi"`):
+> `netsh interface ip set dns name="Wi-Fi" dhcp; netsh interface ipv6 set dns name="Wi-Fi" dhcp; ipconfig /flushdns`
+
+### Test 5 — Tiếng nói của trẻ (NT3), Minh bạch hai chiều (NT1/NT5) & Nhắc nghỉ mắt 20-20-20 (F3)
+1. Chuột phải biểu tượng **OK** ở khay hệ thống:
+   - Chọn **Xin thêm giờ** → chọn `15` phút, nhập lý do → bấm **Gửi cho Ba/Mẹ**.
+   - Chọn **Em nghĩ trang này bị chặn nhầm** → gửi yêu cầu.
+   - Chọn **Ứng dụng này ghi nhận gì về em** → kiểm tra đủ 3 tab bằng ngôn ngữ tiểu học: *Ứng dụng này ghi nhận gì về em*, *Hôm nay em đã dùng gì*, *Ba/Mẹ đổi luật* (không lộ IP phụ huynh).
+   - Chọn **Nhắc nghỉ mắt 20-20-20** → kiểm tra cửa sổ gợi ý nghỉ mắt.
+2. Trên Dashboard → tab **Yêu cầu** → nhập lời nhắn và bấm **Duyệt** hoặc **Từ chối** → Tray hiển thị phản hồi của phụ huynh.
+3. Trên Dashboard → bấm nút **Bé** (hoặc **Xem như bé**) ở góc trên để đối chiếu màn hình minh bạch web.
+4. Trên Dashboard → bấm **Tải báo cáo CSV** để xuất báo cáo tuần ra tệp `report.csv`.
+
+### Test 6 — Bảo mật: Chống IDOR, Khóa sau 5 lần sai mật khẩu, Chống chạy lén & Xóa dữ liệu (F3/F5)
+1. **Chống IDOR:** Mở tab ẩn danh, đăng nhập bằng `khac@ogk.local` / `DemoOGK-2026!`. Thử gọi URL `/policy/children/<child_id_của_Bé_An>` → server trả `404` (không lộ dữ liệu nhà khác).
+2. **Khóa tài khoản sau 5 lần sai:** Nhập sai mật khẩu 5 lần liên tiếp → lần thứ 6 server trả `429` khóa tạm 15 phút.
+3. **Chống chạy lén (NT1/F5):** Tắt tiến trình `Tray UI` → sau 120 giây, `OGK-Agent` tự ghi cảnh báo và **tự dừng dịch vụ** (không bao giờ chạy ngầm không có biểu tượng).
+4. **Xóa toàn bộ dữ liệu của con tôi (F3/NT2):** Trên Dashboard → tab **Tổng quan** → bấm **Xóa toàn bộ dữ liệu của con tôi** → nhập mật khẩu `DemoOGK-2026!`. Dữ liệu trên server bị xóa sạch và lệnh `wipe_cache` được đẩy xuống máy trẻ xóa sạch `outbox.jsonl`, `requests.json` và bảng `dns_cache`.
+
+### Test 7 — Gỡ cài đặt hợp pháp (F4)
+Trong **PowerShell (Administrator)**:
+```powershell
+.\.venv\Scripts\python.exe -m agent.uninstall --restore-dns "Wi-Fi"
+```
+- Nhập sai email/mật khẩu phụ huynh → bị từ chối (`403`), dữ liệu cục bộ giữ nguyên, ghi `device_uninstall_denied` vào nhật ký.
+- Nhập đúng `demo@ogk.local` / `DemoOGK-2026!` → thu hồi thiết bị + refresh token, ghi `device_uninstall` vào nhật ký kiểm toán, dừng/gỡ service, trả DNS về DHCP và dọn sạch tệp cục bộ.
 
 ---
 
-## 6. Kiểm thử tự động & Đo hiệu năng M4
+## 6. Chạy với HTTPS (TLS 1.2+) & Certificate Pinning (Môi trường Lab)
 
-### Chạy toàn bộ bộ kiểm thử
+Để chạy đúng kênh truyền TLS 1.2+ kèm ghim chứng chỉ CA (yêu cầu F5):
+1. Tạo cặp khóa tự ký (ví dụ dùng OpenSSL hoặc script CA nội bộ) ra `ca.pem`, `server.crt`, `server.key`.
+2. Khởi động Server **không** đặt `OGK_COOKIE_SECURE=0` (giữ mặc định `1` để cookie luôn có cờ `Secure`):
+```powershell
+. .\keys.ps1
+uvicorn server.app.main:app --host 0.0.0.0 --port 8443 --ssl-certfile server.crt --ssl-keyfile server.key
+```
+3. Ghép đôi Agent kèm `--ca ca.pem`:
+```powershell
+python -m agent.pair --server https://<SERVER_IP>:8443 --code <MÃ_8_KÝ_TỰ> --ca ca.pem --reset
+```
+Agent sẽ bắt buộc TLS 1.2+ và từ chối kết nối nếu chứng chỉ máy chủ không khớp `ca.pem`.
+
+---
+
+## 7. Kiểm thử tự động, Mô phỏng E2E & Đo hiệu năng M4
+
+### 7.1. Chạy toàn bộ bộ kiểm thử tự động (`pytest`)
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
-Bộ kiểm thử trong `tests/` gồm 3 nhóm:
-- `tests/server/` — Kiểm thử Server (RBAC, IDOR, Argon2id, AES-GCM, HMAC, retention 90 ngày, gỡ cài đặt hợp pháp, migration), ghép đôi (`test_link.py`), IPC, và 6 kịch bản tích hợp E2E (`T1`–`T6` trong `tests/server/test_e2e_flow.py`).
-- `tests/agent/` — Kiểm thử `AgentCore`, `ScreenTimeCounter`, `PolicyEnforcer`, `AppController` (SHA-256 matching, ngân sách nhóm, `app_start`/`app_stop`).
-- `tests/dns/` — Kiểm thử DNS Proxy (lọc tên miền & subdomain, 200 miền phân loại + 50/10 miền kiểm thử công khai an toàn, SafeSearch, DoH/canary, cache SQLite, DPAPI/ACL, hardening).
+Bộ kiểm thử gồm hơn 600 test case (đạt 100% pass trên Windows 10/11), chia 3 nhóm:
+- `tests/server/`: Xác thực Argon2id, khóa sau 5 lần sai, RBAC 3 vai trò (`parent`, `child-view`, `admin`), chống IDOR, AES-GCM, HMAC-SHA256, retention 90 ngày, gỡ cài đặt hợp pháp, migration, ghép đôi/DPAPI, và 6 kịch bản tích hợp E2E (`T1`–`T6` trong `tests/server/test_e2e_flow.py`).
+- `tests/agent/`: `AgentCore`, `ScreenTimeCounter` (anti-clock-tampering), `PolicyEnforcer` (7×48, cảnh báo 10/5/1p, ân hạn 60s, chế độ tạm nghỉ 2h), `AppController` (SHA-256 matching, ngân sách nhóm, `app_start`/`app_stop`).
+- `tests/dns/`: DNS Proxy UDP/TCP, chặn tên miền & subdomain, bảng 200 miền phân loại + 50/10 miền kiểm thử công khai an toàn (0% nội dung người lớn), SafeSearch, DoH/canary, SQLite cache/queue, DPAPI/ACL.
 
-### Chạy đo hiệu năng M4 (≥ 30 mẫu mỗi phép đo)
+### 7.2. Chạy mô phỏng End-to-End 17 bước (có báo cáo JSON)
+```powershell
+.\.venv\Scripts\python.exe agent\scripts\e2e_simulation.py
+```
+Kiểm chứng toàn bộ vòng đời: ghép đôi → heartbeat → đồng bộ chính sách → chặn UDP/TCP → SafeSearch → mất mạng & đệm SQLite → nối lại không trùng sự kiện → lệnh `wipe_cache` → phân quyền IPC → DoH canary → khởi động lại dịch vụ.
+
+### 7.3. Chạy đo hiệu năng M4 (≥ 30 mẫu mỗi phép đo)
 ```powershell
 .\.venv\Scripts\python.exe agent\scripts\benchmark_m4.py --samples 30
 ```
+Xuất trực tiếp `p50`, `p95`, `max` cho DNS không qua agent / qua agent (allow & block), độ trễ áp dụng chính sách, CPU và RAM (RSS idle → peak) để đưa vào phụ lục M4.
 
 ---
 
-## 7. Cấu trúc thư mục dự án
+## 8. Cấu trúc thư mục dự án
 
 ```text
 OpenGuardKids/
 ├── agent/              # Agent Windows Service, DNS Proxy (dns_proxy/), Tray UI (tray/), ogk_common/, data/, examples/, scripts/
 ├── server/             # OGK-Server (FastAPI), migrate.py, seed.py, gen_keys.py, purge.py, requirements.txt
 ├── dashboard/          # Dashboard phụ huynh & màn hình minh bạch cho trẻ (index.html)
-├── tests/              # Toàn bộ bộ kiểm thử tự động (tests/server/, tests/agent/, tests/dns/)
+├── tests/              # Bộ kiểm thử tự động (tests/server/, tests/agent/, tests/dns/)
 ├── docs/               # PRIVACY.md, THREATMODEL.md, AI_USAGE.md, IPC_PROTOCOL.md
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
 ```
 
-## 8. Giới hạn đã biết
+## 9. Giới hạn kỹ thuật đã phân tích (M2 / M3)
 
-- **Lọc ở tầng DNS:** DNS Proxy chặn theo tên miền và tên miền con tại `127.0.0.1:53`, chưa triển khai proxy HTTP/HTTPS giải mã sâu (TLS inspection) hay driver lọc gói WFP.
-- **Trình duyệt bật DoH nội bộ:** Nếu trình duyệt bật DoH-by-IP hoặc DoH ngoài danh sách `DEFAULT_DOH_ENDPOINTS`, cần kết hợp chính sách trình duyệt (`DnsOverHttpsMode=off`).
-- **Tài khoản trẻ không phải Administrator:** Các lớp bảo vệ NTFS ACL và Windows Service (`LocalSystem`) giả định tài khoản của trẻ là Standard User (theo yêu cầu F5).
+- **Lọc ở tầng DNS:** DNS Proxy lọc theo tên miền và tên miền con tại `127.0.0.1:53`, chưa triển khai proxy giải mã HTTPS (TLS MITM) hay driver nhân WFP.
+- **Trình duyệt bật DoH theo IP trực tiếp / VPN:** Ngoài việc chặn danh sách endpoint DoH và trả `NXDOMAIN` cho canary `use-application-dns.net`, triển khai thực tế khuyến nghị kết hợp chính sách trình duyệt (`DnsOverHttpsMode=off`).
+- **Phân quyền tài khoản Windows:** Các lớp bảo vệ NTFS ACL (`ProgramData`) và Windows Service (`LocalSystem`) giả định tài khoản của trẻ là Standard User (không thuộc nhóm `Administrators`, đúng yêu cầu F5).

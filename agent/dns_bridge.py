@@ -108,10 +108,16 @@ class DnsBridge:
             store=self.store,
             child_id=core.cfg.child_id,
             policy_id_provider=lambda: core.policy_version,
-            expiry_action=self.policy_manager.expiry_action,
+            expiry_action=self._expiry_or_pause_action,
             on_event=self._on_dns_event,
         )
         self.started = False
+
+    def _expiry_or_pause_action(self, domain: str) -> str:
+        is_paused = getattr(self.core, "is_paused", None)
+        if callable(is_paused) and is_paused():
+            return "open"
+        return self.policy_manager.expiry_action(domain)
 
     def start(self) -> bool:
         try:

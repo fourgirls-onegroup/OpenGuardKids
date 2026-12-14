@@ -2,7 +2,7 @@ import json
 import os
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Protocol
 
@@ -15,7 +15,7 @@ from agent.policy_verify import PolicyError, verify_signed_policy
 from agent.process_manager import FileHasher, ProcessManager, ProcessSource
 from agent.screen_time import ScreenTimeCounter, is_active, utc_now
 
-COMMAND_TYPES = ("lock", "unlock", "add_time", "wipe_cache")
+COMMAND_TYPES = ("lock", "unlock", "add_time", "wipe_cache", "pause")
 KEEP_COMMAND_IDS = 200
 
 class ActivitySource(Protocol):
@@ -247,6 +247,11 @@ class AgentCore:
             self.enforcer.set_manual_lock(True)
         elif typ == "unlock":
             self.enforcer.set_manual_lock(False)
+        elif typ == "pause":
+            minutes = payload.get("minutes", 120) if isinstance(payload, dict) else 120
+            if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 240:
+                return "bad_format"
+            self.enforcer.set_pause_until(now + timedelta(minutes=minutes))
         elif typ == "wipe_cache":
             self.outbox.clear()                          # xóa sự kiện chờ gửi; GIỮ số giờ đã dùng hôm nay
             self.last_block = None
@@ -256,6 +261,9 @@ class AgentCore:
         del ids[:-KEEP_COMMAND_IDS]
         self.save_state()
         return "applied"
+
+    def is_paused(self) -> bool:
+        return self.enforcer.is_paused(self.counter.now())
 
     # ---- nhịp tim và đồng hồ ----
     def heartbeat_payload(self) -> dict:

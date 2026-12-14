@@ -135,6 +135,7 @@ class PolicyEnforcer:
         self._off = offset_hours
         self._doc: PolicyDoc | None = None
         self._manual_lock = False
+        self._pause_until: datetime | None = None    # F4: chế độ tạm nghỉ của phụ huynh (mặc định 2 giờ)
         self._extra: dict[str, int] = {}             # giây cộng thêm theo ngày
         self._fired: set[int] = set()                # các ngưỡng đã cảnh báo
         self._prev_allowed: bool | None = None       # None = chưa từng chạy
@@ -148,6 +149,17 @@ class PolicyEnforcer:
     def set_manual_lock(self, on: bool) -> None:
         """Lệnh khóa ngay / mở khóa từ phụ huynh. Mở khóa không tự cộng giờ."""
         self._manual_lock = on
+        if on:
+            self._pause_until = None
+
+    def set_pause_until(self, until_utc: datetime | None) -> None:
+        """F4: Tạm dừng toàn bộ kiểm soát cho tới mốc thời gian until_utc."""
+        self._pause_until = until_utc
+        if until_utc is not None:
+            self._manual_lock = False
+
+    def is_paused(self, now_utc: datetime) -> bool:
+        return self._pause_until is not None and now_utc < self._pause_until
 
     def grant_extra(self, seconds: int, now_utc: datetime) -> None:
         """Lệnh cộng giờ. Chỉ có hiệu lực trong ngày được cộng."""
@@ -161,6 +173,15 @@ class PolicyEnforcer:
         events: list[Event] = []
         if self._manual_lock:
             return self._lock("remote_lock", MSG_REMOTE_LOCK, events)
+
+        if self._pause_until is not None:
+            if now_utc < self._pause_until:
+                self._reset_episode()
+                left = max(1, int((self._pause_until - now_utc).total_seconds()))
+                return Verdict(False, "parent_pause",
+                               "Ba/Mẹ đang bật chế độ tạm nghỉ kiểm soát.",
+                               remaining_sec=left)
+            self._pause_until = None
 
         doc = self._doc
         if doc is None:
@@ -235,8 +256,16 @@ class PolicyEnforcer:
 
     # ---- lưu / khôi phục trạng thái (bước 7) ----
     def export_state(self) -> dict:
-        return {"extra": dict(self._extra), "manual_lock": self._manual_lock}
+        out = {"extra": dict(self._extra), "manual_lock": self._manual_lock}
+        if self._pause_until is not None:
+            out["pause_until"] = self._pause_until.isoformat()
+        return out
 
     def restore_state(self, state: dict) -> None:
         self._extra = {str(k): int(v) for k, v in state.get("extra", {}).items()}
         self._manual_lock = bool(state.get("manual_lock", False))
+        raw_pause = state.get("pause_until")
+        try:
+            self._pause_until = datetime.fromisoformat(raw_pause) if raw_pause else None
+        except (ValueError, TypeError):
+            self._pause_until = None

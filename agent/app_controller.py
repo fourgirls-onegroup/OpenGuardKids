@@ -102,6 +102,9 @@ class AppController:
                 rep.locked = True
             return rep                                  # đang khóa thì không cần quét ứng dụng
 
+        if verdict.reason == "parent_pause":
+            return rep                                  # F4: phụ huynh đang bật tạm nghỉ -> không chặn ứng dụng
+
         if self._since_scan >= SCAN_EVERY_SEC:
             elapsed = self._since_scan
             self._since_scan = 0.0
