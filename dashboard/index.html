@@ -122,13 +122,13 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <span class="sp"></span>
   <button class="ib" id="bell" aria-label="Yêu cầu của bé"><i data-i="bell" style="display:block;width:24px;height:24px"></i><span class="dot" id="bellN" hidden></span></button>
   <div class="seg"><button id="segP" class="on">Phụ huynh</button><button id="segC">Bé</button></div>
-  <button class="pri edit" data-cmd="add_time">+15 phút</button>
+  <button class="pri edit" id="topAddTime" data-cmd="add_time" hidden>+15 phút</button>
   <button class="av" id="logout" title="Đăng xuất"><span id="me"></span></button>
 </header>
 <div class="shell">
 <aside>
   <nav id="nav" role="tablist"></nav>
-  <div class="new edit"><h4><i data-i="spark"></i>Lệnh khẩn</h4>
+  <div class="new edit" id="urgentBox" hidden><h4><i data-i="spark"></i>Lệnh khẩn</h4>
     <button data-cmd="lock">Khóa ngay<i data-i="arrow"></i></button>
     <button data-cmd="unlock">Mở khóa<i data-i="arrow"></i></button>
     <button data-cmd="add_time">Cộng 15 phút<i data-i="arrow"></i></button>
@@ -262,13 +262,23 @@ const fmtTs=s=>new Date(s).toLocaleString('vi-VN');
 const setDirty=v=>{dirty=v;$('dirty').hidden=!v;$('dirty2').hidden=!v;$('dirty3').hidden=!v};
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 
+const EMAIL_RE=/^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function viErr(m){
+  const s=String(m||'').replace(/^Value error,\s*/i,'').trim();
+  if(/string should match pattern/i.test(s))return 'Định dạng nhập vào không hợp lệ';
+  if(/string should have at least/i.test(s))return 'Nội dung nhập vào quá ngắn';
+  if(/string should have at most/i.test(s))return 'Nội dung nhập vào quá dài';
+  if(/field required/i.test(s))return 'Vui lòng điền đầy đủ thông tin bắt buộc';
+  if(/input should be/i.test(s))return 'Giá trị nhập vào không hợp lệ';
+  return s||'Dữ liệu không hợp lệ';
+}
 async function api(method,url,body){
   const h={'Content-Type':'application/json'};if(method!=='GET'&&csrf)h['X-CSRF-Token']=csrf;
   const r=await fetch(url,{method,credentials:'same-origin',headers:h,body:body?JSON.stringify(body):undefined});
   if(r.status===401){showLogin();throw new Error('Cần đăng nhập lại')}
   if(r.status===204)return null;
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){const det=d.detail;throw new Error(typeof det==='string'?det:(Array.isArray(det)?det.map(x=>x.msg).join('; '):'Lỗi '+r.status))}
+  if(!r.ok){const det=d.detail;throw new Error(typeof det==='string'?viErr(det):(Array.isArray(det)?det.map(x=>viErr(x.msg)).join('; '):'Lỗi '+r.status))}
   return d;
 }
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
@@ -287,9 +297,29 @@ function setAuthMode(m){
 }
 $('authToggle').onclick=()=>setAuthMode(authMode==='login'?'register':'login');
 function showLogin(){$('login').hidden=false;$('app').hidden=true}
+let hasDevice=false;
+function syncDeviceControls(){
+  const show=Boolean(cur&&hasDevice&&role!=='child');
+  $('topAddTime').hidden=!show;$('urgentBox').hidden=!show;
+}
+function resetView(){
+  cur=null;pol=null;sched=[];pendingN=0;hasDevice=false;_d=null;weeks=[];_auditItems=[];setDirty(false);
+  clearInterval(pairTimer);$('pairCode').textContent='';$('pairLeft').textContent='';
+  $('bellN').hidden=true;$('bellN').textContent='';
+  ['sUsed','sQuota','sUsed2','sQuota2','sWeek','sBlock','sReq','aPend','aBA','aBD'].forEach(i=>$(i).textContent='0');
+  $('sPct').textContent='0%';$('topPct').textContent='0%';$('aDev').textContent='0/0';$('aVer').textContent='—';$('topBadge').textContent='—';$('sideVer').textContent='';$('ver').textContent='';
+  [$('ring'),$('topRing')].forEach(r=>r.style.setProperty('--p',0));
+  $('topApps').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';$('topDom').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';$('chart').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';
+  $('reqList').innerHTML='<p class="sub">Chưa có yêu cầu nào.</p>';
+  $('auditList').innerHTML='<tr><td colspan="6">Chưa có thay đổi nào.</td></tr>';
+  $('devList').innerHTML='<tr><td colspan="4">Hãy thêm hồ sơ bé bên dưới trước khi ghép thiết bị.</td></tr>';
+  ['appRules','domRules','exList','catBox','gbBox','stBox','grid'].forEach(i=>$(i).innerHTML='');
+  syncDeviceControls();
+}
 $('loginBtn').onclick=async()=>{
   const email=$('email').value.trim(),password=$('password').value;
-  if(!email||!password){$('loginErr').textContent='Hãy nhập email và mật khẩu';return}
+  if(!email||!password){$('loginErr').textContent='Hãy nhập đầy đủ email và mật khẩu';return}
+  if(!EMAIL_RE.test(email)){$('loginErr').textContent='Email không hợp lệ (ví dụ: phuhuynh@example.com)';return}
   try{
     if(authMode==='register'){
       if(password.length<10){$('loginErr').textContent='Mật khẩu tối thiểu 10 ký tự';return}
@@ -300,7 +330,7 @@ $('loginBtn').onclick=async()=>{
     $('password').value='';$('loginErr').textContent='';setAuthMode('login');await start()}
   catch(e){$('loginErr').textContent=e.message}};
 $('password').onkeydown=e=>{if(e.key==='Enter')$('loginBtn').click()};
-$('logout').onclick=guard(async()=>{await api('POST','/auth/logout');csrf=null;try{sessionStorage.removeItem('ogk_csrf')}catch(e){}showLogin()});
+$('logout').onclick=guard(async()=>{await api('POST','/auth/logout');csrf=null;try{sessionStorage.removeItem('ogk_csrf')}catch(e){}resetView();showLogin()});
 async function start(){
   const me=await api('GET','/auth/me');$('me').textContent=me.email.slice(0,2).toUpperCase();
   if(me.csrf){csrf=me.csrf;try{sessionStorage.setItem('ogk_csrf',csrf)}catch(e){}}
@@ -308,13 +338,13 @@ async function start(){
   $('login').hidden=true;$('app').hidden=false;
   children=await api('GET','/children');
   $('childSel').innerHTML=children.length?children.map(c=>`<option value="${esc(c.id)}">${esc(c.display_name)}</option>`).join(''):'<option value="">Chưa có bé nào</option>';
-  if(!children.length){cur=null;pol=null;curTab='dev';$('pageTitle').textContent='Thiết bị & Hồ sơ bé';$('curAv').textContent='--';$('devList').innerHTML='<tr><td colspan="4">Hãy thêm hồ sơ bé bên dưới trước khi ghép thiết bị.</td></tr>';drawTabs('dev',0);toast('Tài khoản mới chưa có hồ sơ bé. Hãy thêm bé ở mục Thiết bị.');return}
+  if(!children.length){resetView();curTab='dev';$('pageTitle').textContent='Thiết bị & Hồ sơ bé';$('curAv').textContent='--';drawTabs('dev',0);toast('Tài khoản mới chưa có hồ sơ bé. Hãy thêm bé ở mục Thiết bị.');return}
   cur=children[0];await load();
 }
 $('childSel').onchange=guard(async e=>{if(dirty&&!confirm('Lịch chưa lưu sẽ bị mất. Tiếp tục?')){e.target.value=cur.id;return}cur=children.find(c=>c.id===e.target.value);await load()});
 /* Chỉ là chế độ xem thử giao diện của bé; quyền thật (child-view) phải do server kiểm tra. */
 function setRole(c){role=c?'child':'parent';document.body.classList.toggle('child',c);['qWeek','qEnd'].forEach(i=>$(i).disabled=c);
-  $('segP').classList.toggle('on',!c);$('segC').classList.toggle('on',c);$('bGo').hidden=c;if(pol){drawRules();drawAudit(_auditItems);drawTabs(curTab,pendingN)}
+  $('segP').classList.toggle('on',!c);$('segC').classList.toggle('on',c);$('bGo').hidden=c;syncDeviceControls();if(pol){drawRules();drawAudit(_auditItems);drawTabs(curTab,pendingN)}
   $('bTxt').textContent=c?'Đây là những gì máy ghi lại về em: tên ứng dụng, tên trang web và thời gian dùng. Không ghi nội dung em gõ hay xem. Dữ liệu được giữ 90 ngày.':'Bé xem được đúng bộ số liệu này trên máy của bé. Bấm "Xem như bé" để xem thử giao diện (quyền thật do máy chủ quyết định).'}
 $('segP').onclick=()=>setRole(false);$('segC').onclick=()=>setRole(true);$('bGo').onclick=()=>setRole(true);$('bX').onclick=()=>$('banner').hidden=true;
 
@@ -337,7 +367,7 @@ async function load(){
     api('GET',`/reports/children/${id}/blocks`),api('GET',`/requests/children/${id}`),
     api('GET',`/children/${id}/devices`),api('GET',`/audit/children/${id}?limit=50`),api('GET',`/reports/children/${id}/weekly`)]);
   pol=p;sched=p.policy.schedule.map(r=>[...r].map(c=>c==='1'));setDirty(false);
-  pendingN=reqs.filter(r=>r.status==='pending').length;
+  pendingN=reqs.filter(r=>r.status==='pending').length;hasDevice=devs.length>0;syncDeviceControls();
   _d=[daily,apps.items,doms.items,blocks];weeks=wk.weeks||[];_auditItems=audit.items||[];setChart('D');drawGrid();drawRules();drawReq(reqs);drawDev(devs);$('aDev').textContent=devs.filter(d=>d.online).length+'/'+devs.length;$('aVer').textContent='v'+p.version;$('topBadge').textContent='v'+p.version;$('sideVer').textContent='Chính sách phiên bản '+p.version;drawAudit(_auditItems);
   $('qWeek').value=p.policy.quota_weekday_min;$('qEnd').value=p.policy.quota_weekend_min;$('ver').textContent='Phiên bản chính sách: '+p.version;
   drawTabs(curTab,pendingN);
@@ -362,6 +392,7 @@ function drawReport(daily,apps,doms,blocks){
 }
 document.addEventListener('click',guard(async e=>{const b=e.target.closest('[data-cmd]');if(!b)return;
   if(!cur)return toast('Hãy thêm hồ sơ bé trước');
+  if(!hasDevice)return toast('Chưa có thiết bị nào được ghép đôi cho bé');
   const t=b.dataset.cmd,body={child_id:cur.id,type:t};if(t==='add_time')body.minutes=15;if(t==='pause')body.minutes=120;
   const r=await api('POST','/commands',body);
   toast(t==='lock'?'Đã gửi lệnh khóa máy':t==='unlock'?'Đã gửi lệnh mở khóa':t==='pause'?'Đã bật chế độ tạm nghỉ 2 giờ (có ghi nhật ký)':'Đã gửi lệnh cộng 15 phút');return r}));

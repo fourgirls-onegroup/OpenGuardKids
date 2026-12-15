@@ -9,6 +9,10 @@ def _now():
 
 def test_auth_register_login_logout(new_client):
     c = new_client()
+    r_bad_email = c.post("/auth/register", json={"email": "khong-phai-email", "password": PW})
+    assert r_bad_email.status_code == 422
+    err_text = str(r_bad_email.json())
+    assert "Email không hợp lệ" in err_text and "String should match pattern" not in err_text
     assert c.post("/auth/register", json={"email": "a@x.com", "password": "ngan"}).status_code == 422
     assert c.post("/auth/register", json={"email": "a@x.com", "password": PW}).status_code == 201
     assert c.post("/auth/register", json={"email": "a@x.com", "password": PW}).status_code == 409

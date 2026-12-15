@@ -154,16 +154,6 @@ def run_seed() -> dict:
                 for dev in devices:
                     n_events += _seed_events(db, dev, p1)
 
-                if email == DEMO_EMAIL:                                 # yêu cầu của trẻ gửi phụ huynh (NT3)
-                    kind = "more_time" if name == "Bé An" else "unblock"
-                    exists = db.scalar(select(ChildRequest.id).where(
-                        ChildRequest.child_id == child.id, ChildRequest.kind == kind))
-                    if not exists:
-                        db.add(ChildRequest(
-                            child_id=child.id, device_id=devices[0].id, kind=kind,
-                            subject=None if kind == "more_time" else "hcmus.edu.vn"))
-                        db.commit()
-
         # Mã ghép đôi mới mỗi lần chạy để demo enrollment
         code = new_pairing_code()
         parent = db.scalar(select(Parent).where(Parent.email == DEMO_EMAIL))

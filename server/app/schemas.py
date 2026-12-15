@@ -1,15 +1,31 @@
+import re
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from agent.ogk_common.schemas import PolicyBody
 
 
-EMAIL_RE = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 class RegisterIn(BaseModel):
-    email: str = Field(max_length=254, pattern=EMAIL_RE)
-    password: str = Field(max_length=128)     # chặn mật khẩu quá dài làm Argon2 tốn tài nguyên
+    email: str = Field(max_length=254)
+    password: str
+
+    @field_validator("email")
+    @classmethod
+    def check_email(cls, v: str) -> str:
+        s = (v or "").strip()
+        if not EMAIL_RE.match(s):
+            raise ValueError("Email không hợp lệ (ví dụ: phuhuynh@example.com)")
+        return s
+
+    @field_validator("password")
+    @classmethod
+    def check_password_len(cls, v: str) -> str:
+        if len(v) > 128:
+            raise ValueError("Mật khẩu tối đa 128 ký tự")
+        return v
 
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
