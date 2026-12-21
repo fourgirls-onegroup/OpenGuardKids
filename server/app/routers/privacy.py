@@ -9,7 +9,7 @@ from ..audit import write_audit
 from ..db import get_db
 from ..deps import Principal, current_parent, scoped_child
 from ..hub import hub
-from ..models import ChildRequest, Command, Device, Event, Parent, utcnow
+from ..models import ChildRequest, Command, Device, Event, Parent, RewardTask, utcnow
 from ..ratelimit import sensitive_limiter
 from ..schemas import DeleteDataIn
 from ..security import verify_pw
@@ -33,6 +33,8 @@ def _delete_data(child_id: str, body: DeleteDataIn, request: Request,
     n_events = db.execute(delete(Event).where(Event.child_id == child.id)).rowcount
     n_reqs = db.execute(delete(ChildRequest)
                         .where(ChildRequest.child_id == child.id)).rowcount
+    n_tasks = db.execute(delete(RewardTask)
+                         .where(RewardTask.child_id == child.id)).rowcount
     if dev_ids:                                                # giữ lại lệnh đang chờ
         db.execute(delete(Command).where(Command.device_id.in_(dev_ids),
                                          Command.status != "pending"))
@@ -50,15 +52,15 @@ def _delete_data(child_id: str, body: DeleteDataIn, request: Request,
     # Nhật ký chỉ ghi SỐ LƯỢNG, không ghi nội dung đã xóa
     write_audit(db, request, who, "data_delete", child.id,
                 new={"events_deleted": n_events, "requests_deleted": n_reqs,
-                     "devices_notified": len(live)})
+                     "tasks_deleted": n_tasks, "devices_notified": len(live)})
     db.commit()
-    return [(did, command_out(cmd, did)) for did, cmd in created], n_events, n_reqs
+    return [(did, command_out(cmd, did)) for did, cmd in created], n_events, n_reqs, n_tasks
 
 @router.post("/{child_id}/data/delete", dependencies=[Depends(sensitive_limiter)])
 async def delete_child_data(child_id: str, body: DeleteDataIn, request: Request,
                             who: Principal = Depends(current_parent),
                             db: Session = Depends(get_db)):
-    msgs, n_events, n_reqs = await run_in_threadpool(
+    msgs, n_events, n_reqs, n_tasks = await run_in_threadpool(
         _delete_data, child_id, body, request, who, db)
     notified = []
     for device_id, msg in msgs:
@@ -67,4 +69,4 @@ async def delete_child_data(child_id: str, body: DeleteDataIn, request: Request,
             await run_in_threadpool(_mark_delivered, device_id, msg["id"])
         notified.append({"device_id": device_id, "pushed": pushed})
     return {"events_deleted": n_events, "requests_deleted": n_reqs,
-            "devices_notified": notified}
+            "tasks_deleted": n_tasks, "devices_notified": notified}

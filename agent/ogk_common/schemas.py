@@ -103,6 +103,7 @@ class HeartbeatIn(Strict):
     agent_monotonic: float | None = None
     tray_visible: bool = True
     clock_anomalies: list[ClockAnomalyIn] = Field(default_factory=list, max_length=50)
+    bypass_alerts: list[str] = Field(default_factory=list, max_length=20)
 
 
     

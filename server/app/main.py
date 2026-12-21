@@ -12,7 +12,7 @@ from .config import settings
 from .db import SessionLocal, engine
 from .models import Base
 from .routers import (audit, auth, child_requests, children, commands, enroll,
-                      events, policy, privacy, reports)
+                      events, policy, privacy, reports, tasks)
 from .services.retention import purge_old
 from .triggers import install_triggers
 
@@ -57,6 +57,7 @@ app.include_router(reports.router)
 app.include_router(audit.router)
 app.include_router(privacy.router)
 app.include_router(child_requests.router)
+app.include_router(tasks.router)
 
 # Dashboard phụ huynh: mở https://<server>/dashboard/ (cùng origin với API nên cookie phiên và CSRF hoạt động)
 _DASH = Path(__file__).resolve().parents[2] / "dashboard"

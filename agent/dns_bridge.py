@@ -22,6 +22,9 @@ DEFAULT_SEED_PATH = Path(__file__).resolve().parent / "data" / "seed_domains.jso
 _BLOCK_REASONS = {
     "doh_endpoint": ("Hệ thống", "Hệ thống chặn dịch vụ DNS ẩn danh (DoH) để giữ lớp bảo vệ duyệt web an toàn"),
     "doh_canary": ("Hệ thống", "Hệ thống chặn dịch vụ DNS ẩn danh (DoH) để giữ lớp bảo vệ duyệt web an toàn"),
+    "direct_ip": ("Hệ thống", "Hệ thống chặn truy cập trực tiếp bằng địa chỉ IP để giữ lớp bảo vệ duyệt web an toàn"),
+    "path_policy": ("Ba/Mẹ", "Đường dẫn này nằm trong danh sách hạn chế để bảo vệ em"),
+    "vpn_or_dot_port": ("Hệ thống", "Hệ thống chặn cổng kết nối VPN / DNS mã hóa ngoài quy định"),
     "policy_expired": ("Hệ thống", "Máy đã lâu không kết nối máy chủ nên đang ở chế độ hạn chế (chỉ mở trang học tập và trang khẩn cấp)"),
     "domain_policy": ("Ba/Mẹ", "Ba/Mẹ đã chặn trang web hoặc nhóm nội dung này"),
 }
@@ -73,11 +76,13 @@ class DnsBridge:
         enforce_windows_acl: bool = False,
         event_coalesce_seconds: float = 30.0,
         seed_path: Path | None = None,
+        extra_blocked_domains: tuple[str, ...] | frozenset[str] = (),
         log: logging.Logger | None = None,
     ) -> None:
         self.core = core
         self.api = api
         self.log = log or logging.getLogger("ogk.agent.dns")
+        self._extra_blocked = frozenset(str(d).strip().lower() for d in extra_blocked_domains if str(d).strip())
         base_dir = Path(data_dir) if data_dir is not None else Path(core.cfg.data_dir)
         base_dir.mkdir(parents=True, exist_ok=True)
         db_path = base_dir / "openguard_dns.sqlite3"
@@ -85,6 +90,8 @@ class DnsBridge:
         self.store = SQLiteStore(db_path, enforce_windows_acl=enforce_windows_acl)
         self.domain_filter = DomainFilter()
         base_snapshot = load_base_snapshot(seed_path)
+        if self._extra_blocked:
+            base_snapshot.blocked_domains = sorted(set(base_snapshot.blocked_domains) | set(self._extra_blocked))
         self.policy_manager = PolicyManager(self.store, self.domain_filter, base_snapshot)
 
         cfg = DNSProxyConfig(
@@ -147,6 +154,11 @@ class DnsBridge:
 
     def apply_policy(self, doc: PolicyDoc | dict[str, Any]) -> None:
         payload = doc.model_dump(mode="json") if isinstance(doc, PolicyDoc) else dict(doc)
+        if self._extra_blocked and isinstance(payload.get("domain_rules"), dict):
+            dr = dict(payload["domain_rules"])
+            for dom in self._extra_blocked:
+                dr.setdefault(dom, "block")
+            payload["domain_rules"] = dr
         version = str(payload.get("version", self.core.policy_version))
         self.policy_manager.update(payload, version)
         snap = self.policy_manager.snapshot

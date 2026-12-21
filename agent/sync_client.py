@@ -17,11 +17,12 @@ REFRESH_PATH = "/enroll/refresh"
 
 
 class SyncClient:
-    def __init__(self, core, http, tokens: dict, api, on_tokens=None, lock=None, dns=None):
+    def __init__(self, core, http, tokens: dict, api, on_tokens=None, lock=None, dns=None, net_guard=None):
         self.core, self.http, self.tokens, self.api = core, http, tokens, api
         self.on_tokens = on_tokens or (lambda t: None)   # lưu token mới (DPAPI/ACL ở bản thật)
         self.lock = lock or api.lock
         self.dns = dns
+        self.net_guard = net_guard
         self.online = False
         self.last_error: str | None = None
         self.policy_rejected = 0           # số lần từ chối chính sách (sai chữ ký...)
@@ -113,16 +114,21 @@ class SyncClient:
 
     def heartbeat_once(self) -> dict:
         anomalies = []
+        bypass_alerts: list[str] = []
         with self.lock:
             payload = self.core.heartbeat_payload()
             if hasattr(self.core, "pending_anomalies"):
                 anomalies = self.core.pending_anomalies()
+        if self.net_guard is not None and hasattr(self.net_guard, "drain_alerts"):
+            bypass_alerts = self.net_guard.drain_alerts()
         payload["tray_visible"] = self.api.tray_alive()       # NT1: Tray chết -> server ghi audit
         if anomalies:
             payload["clock_anomalies"] = [
                 {"kind": a.kind, "delta_sec": int(a.delta_sec), "at_utc": a.at_utc}
                 for a in anomalies[-50:]
             ]
+        if bypass_alerts:
+            payload["bypass_alerts"] = bypass_alerts[:20]
         try:
             r = self._call("POST", "/commands/heartbeat", json=payload)
             if r.status_code != 200:
@@ -131,6 +137,8 @@ class SyncClient:
             if anomalies and hasattr(self.core, "_anomalies"):
                 with self.lock:
                     self.core._anomalies = anomalies + self.core._anomalies
+            if bypass_alerts and self.net_guard is not None and hasattr(self.net_guard, "requeue_alerts"):
+                self.net_guard.requeue_alerts(bypass_alerts)
             raise
         data = r.json()
         with self.lock:
@@ -205,12 +213,32 @@ class SyncClient:
         if r.status_code == 200:
             self.api.cache.set("changelog", [{"ts": i["ts"], "actor": i.get("by", "Ba/Mẹ"), "text": i["summary"]}
                                              for i in r.json()["items"]])
+        r = self._call("GET", "/tasks/mine")
+        if r.status_code == 200:
+            self.api.cache.set("tasks", r.json())
+
+    def flush_task_submits(self) -> int:
+        if not hasattr(self.api, "drain_task_submits"):
+            return 0
+        pending = self.api.drain_task_submits()
+        sent = 0
+        failed: list[int] = []
+        for tid in pending:
+            r = self._call("POST", f"/tasks/{tid}/submit")
+            if r.status_code in (200, 404, 409):
+                sent += 1
+            else:
+                failed.append(tid)
+        if failed and hasattr(self.api, "requeue_task_submits"):
+            self.api.requeue_task_submits(failed)
+        return sent
 
     # ------------------------------------------------------------ một vòng
     def sync_once(self) -> bool:
         """Chạy tất cả; mỗi bước lỗi mạng thì dừng vòng và coi là ngoại tuyến."""
         try:
             self.flush_requests()          # yêu cầu của trẻ đi trước để phụ huynh thấy sớm
+            self.flush_task_submits()
             self.heartbeat_once()
             self.flush_events()
             self.refresh_requests()

@@ -112,6 +112,10 @@ def heartbeat(body: HeartbeatIn, request: Request,
     if not body.tray_visible and _should_log(dev.id, "tray_hidden", now):
         write_audit(db, request, who, "tray_hidden", dev.id, new={"tray_visible": False})
 
+    if body.bypass_alerts and _should_log(dev.id, "bypass_detected", now):
+        write_audit(db, request, who, "bypass_detected", dev.id,
+                    new={"alerts": [str(a)[:100] for a in body.bypass_alerts[:20]]})
+
     pol = ensure_policy(db, dev.child_id)
     cmds = pending_commands(db, dev.id)
     for c in cmds:

@@ -30,6 +30,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 | `refresh_token.token_hash` | Server (`refresh_token`) | Làm mới access token thiết bị (access 15 phút, refresh 30 ngày) | 30 ngày hoặc tới khi gỡ/uninstall máy | Chỉ máy chủ đối chiếu | Băm SHA-256; thu hồi tức thì khi gỡ máy |
 | `event.ts`, `event.device_id`, `event.child_id`, `event.type`, `event.subject`, `event.duration_sec`, `event.policy_id` | Server (`event`) & hàng đợi tạm `outbox.jsonl` | Tính thời lượng dùng máy, Top 10 ứng dụng, Top 10 tên miền cấp hai, thống kê số lần bị chặn | **90 ngày** (tác vụ `purge_old` tự xóa; xóa ngay khi bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** (NT5) | Chống URL đầy đủ ngay tại schema (`EventIn.no_url`); ACL `SYSTEM/Administrators` trên máy trẻ |
 | `child_request.kind`, `subject`, `minutes`, `note`, `reason`, `status`, `client_uid`, `decided_at` | Server (`child_request`) & `requests.json` cục bộ | Hỗ trợ trẻ xin thêm giờ hoặc báo chặn nhầm và nhận phản hồi từ phụ huynh (NT3) | **90 ngày** (xóa đồng thời khi bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** | `note` và `reason` mã hóa **AES-GCM** trên server; không lưu `note` vào `audit_log` |
+| `reward_task.title`, `reward_minutes`, `status`, `created_at`, `submitted_at`, `completed_at` | Server (`reward_task`) | Cơ chế thưởng giờ khi bé hoàn thành nhiệm vụ do phụ huynh giao (F1) | **90 ngày** (tự xóa bởi `purge_old`; xóa ngay khi bấm Xóa dữ liệu) | Phụ huynh sở hữu **và trẻ** | `title` mã hóa **AES-GCM** trên server; `audit_log` chỉ ghi `task_id` và `reward_minutes` |
 | `audit_log` (`ts`, `actor_type`, `actor_id`, `ip`, `action`, `target`, `old_json`, `new_json`) | Server (`audit_log`) | Trách nhiệm giải trình mọi thay đổi chính sách, lệnh, gỡ thiết bị (`device_uninstall`), xóa dữ liệu | Theo vòng đời tài khoản (không chứa nội dung nhạy cảm của trẻ) | Phụ huynh thấy đầy đủ; **trẻ thấy nội dung thay đổi luật (ẩn trường `ip`)** (NT5) | Trigger SQLite chống sửa/xóa từ bên ngoài |
 | `link.json` (`access_token`, `refresh_token`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Xác thực agent đồng bộ với server | Tới khi gỡ thiết bị / chạy `agent.uninstall` | Chỉ dịch vụ `LocalSystem` & `Administrators` | Mã hóa **Windows DPAPI** (`LocalMachine`) + NTFS ACL |
 | `openguard_dns.sqlite3` (`dns_cache`, `event_queue`, `policy_state`) | Máy trẻ (`ProgramData\OpenGuardKids`) | Lưu bản sao chính sách, cache câu trả lời DNS (theo TTL), đệm sự kiện ngoại tuyến | Cache hết hạn theo TTL (5–3600s); xóa ngay qua `wipe_cache` | Chỉ dịch vụ `LocalSystem` & `Administrators` | NTFS ACL + kiểm tra `subject` tên miền cấp hai |
@@ -51,7 +52,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 ### Máy tính có ghi nhớ những gì về em?
 - **Tên ứng dụng em mở** (ví dụ: phần mềm học Scratch, trình duyệt Chrome) và **em dùng bao lâu** để giúp em nhớ nghỉ mắt (cứ 20 phút nhìn xa 20 giây) và không dùng quá giờ.
 - **Tên trang web chính** (ví dụ: `khanacademy.org`) để bảo vệ em khỏi các trang web có hại cho lứa tuổi.
-- **Lời nhắn em gửi cho Ba/Mẹ** khi em bấm nút *"Xin thêm giờ"* hoặc *"Em nghĩ trang này bị chặn nhầm"*.
+- **Lời nhắn em gửi cho Ba/Mẹ** khi em bấm nút *"Xin thêm giờ"* hoặc *"Em nghĩ trang này bị chặn nhầm"*, và **danh sách nhiệm vụ thưởng giờ** Ba/Mẹ giao cho em.
 
 ### Máy tính TUYỆT ĐỐI KHÔNG ghi lại những gì?
 - **Không** đọc tin nhắn, email hay bài làm của em.

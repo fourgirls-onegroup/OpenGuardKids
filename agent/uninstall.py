@@ -126,6 +126,14 @@ def uninstall(
         _stop_and_remove_service()
     if restore_dns_adapter:
         _restore_dns(restore_dns_adapter)
+    if os.name == "nt":
+        try:
+            from agent import win_dns
+            win_dns.disable_system_proxy()
+            win_dns.set_safeboot_service(False)
+            win_dns.set_browser_doh_policy(False)
+        except Exception:
+            pass
 
     for fname in LOCAL_CLEANUP_FILES:
         (data_dir / fname).unlink(missing_ok=True)

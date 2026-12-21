@@ -1,10 +1,14 @@
 """Lắp IPC (Tray) + DNS Proxy + đồng bộ máy chủ vào dịch vụ. service.py chỉ cần gọi start_link() sau build_core()."""
 import json
 import os
+import socket
 import ssl
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from agent.ipc_api import CoreApi, RequestBook, ViewCache
 from agent.sync_client import SyncClient
@@ -99,37 +103,145 @@ class _WsAdapter:
 
 
 class LinkHandle:
-    def __init__(self, api=None, sync=None, pipe=None, missing_stop_sec=None, mono=time.monotonic, dns=None):
+    def __init__(
+        self,
+        api=None,
+        sync=None,
+        pipe=None,
+        missing_stop_sec=None,
+        mono=time.monotonic,
+        dns=None,
+        http_proxy=None,
+        net_guard=None,
+        wfp=None,
+        tray_restarter=None,
+        restart_cooldown_sec: float = 30.0,
+    ):
         self.api, self.sync, self.pipe, self.dns = api, sync, pipe, dns
+        self.http_proxy, self.net_guard, self.wfp = http_proxy, net_guard, wfp
         self._limit, self._mono, self._missing_since = missing_stop_sec, mono, None
+        self._tray_restarter = tray_restarter
+        self._restart_cooldown = float(restart_cooldown_sec)
+        self._last_restart_try: float | None = None
 
     def should_stop(self) -> bool:
-        """F5 'Chống lạm dụng': nếu cấu hình tray_missing_stop_sec và Tray vắng quá lâu thì agent tự dừng."""
+        """F5 'Chống lạm dụng' + M3 chống tắt Tray:
+        - Nếu Tray bị trẻ tắt: thử khởi chạy lại Tray minh bạch trong phiên người dùng (nếu có tray_restarter).
+        - Nếu vẫn không thể hiển thị Tray quá tray_missing_stop_sec (120s): Agent tự dừng theo F5."""
         if not (self._limit and self.api):
             return False
         if self.api.tray_alive():
             self._missing_since = None
+            self._last_restart_try = None
             return False
         now = self._mono()
         if self._missing_since is None:
             self._missing_since = now
-        return now - self._missing_since >= self._limit
+        elapsed = now - self._missing_since
+        if elapsed >= self._limit:
+            return True
+        if self._tray_restarter is not None:
+            if self._last_restart_try is None or (now - self._last_restart_try) >= self._restart_cooldown:
+                self._last_restart_try = now
+                try:
+                    self._tray_restarter()
+                except Exception:
+                    pass
+        return False
 
     def stop(self) -> None:
         if self.sync:
             self.sync.stop.set()
+        if self.net_guard:
+            self.net_guard.stop()
+        if self.wfp:
+            self.wfp.stop()
+        if self.http_proxy:
+            self.http_proxy.stop()
         if self.dns:
             self.dns.stop()
         if self.pipe:
             self.pipe.stop()
 
 
-def start_sync(core, api, base_url, tokens, ca_file=None, interval=60.0, on_tokens=None, dns=None) -> SyncClient:
+def relaunch_tray_in_active_session(data_dir: Path, log) -> bool:
+    """Khởi chạy lại Tray UI minh bạch (NT1) nếu bị đóng giữa chừng (M3).
+    Trong Windows Service (Session 0): dùng WTSQueryUserToken + CreateProcessAsUserW.
+    Trong phiên tương tác (debug): dùng subprocess.Popen."""
+    if os.name != "nt":
+        return False
+    root = Path(__file__).resolve().parent.parent
+    pyw = Path(sys.executable).with_name("pythonw.exe")
+    exe = str(pyw if pyw.is_file() else Path(sys.executable))
+    cmd_args = [exe, "-m", "agent.tray.main", "--data-dir", str(data_dir)]
+    try:
+        import ctypes
+        import win32ts
+        active_sid = win32ts.WTSGetActiveConsoleSessionId()
+        if active_sid == 0xFFFFFFFF:
+            return False
+        cur_sid = ctypes.c_ulong(0)
+        in_console = bool(
+            ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(cur_sid))
+            and int(cur_sid.value) == int(active_sid)
+        )
+        if in_console:
+            subprocess.Popen(cmd_args, cwd=str(root), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            log.info("Đã tự động khởi chạy lại Tray UI trong phiên hiện tại (NT1/M3)")
+            return True
+        import win32process
+        import win32profile
+        import win32security
+        user_tok = win32ts.WTSQueryUserToken(active_sid)
+        try:
+            dup_tok = win32security.DuplicateTokenEx(
+                user_tok,
+                win32security.SecurityIdentification,
+                win32security.TOKEN_ALL_ACCESS,
+                win32security.TokenPrimary,
+            )
+            try:
+                env = win32profile.CreateEnvironmentBlock(dup_tok, False)
+                si = win32process.STARTUPINFO()
+                si.lpDesktop = "winsta0\\default"
+                cmd_line = subprocess.list2cmdline(cmd_args)
+                win32process.CreateProcessAsUser(
+                    dup_tok, None, cmd_line, None, None, False,
+                    win32process.CREATE_UNICODE_ENVIRONMENT | win32process.CREATE_NO_WINDOW,
+                    env, str(root), si,
+                )
+                log.info("Đã tự động khởi chạy lại Tray UI trong phiên người dùng %d (NT1/M3)", active_sid)
+                return True
+            finally:
+                dup_tok.Close()
+        finally:
+            user_tok.Close()
+    except Exception as exc:
+        log.warning("Không thể khởi chạy lại Tray UI: %s", exc)
+        return False
+
+
+def _resolve_server_ips(server_url: str | None) -> set[str]:
+    if not server_url:
+        return set()
+    host = urlsplit(server_url).hostname
+    if not host:
+        return set()
+    ips: set[str] = set()
+    try:
+        for info in socket.getaddrinfo(host, None):
+            ips.add(info[4][0])
+    except OSError:
+        pass
+    return ips
+
+
+def start_sync(core, api, base_url, tokens, ca_file=None, interval=60.0, on_tokens=None, dns=None, net_guard=None) -> SyncClient:
     import httpx
     from websockets.sync.client import connect          # pip install websockets
     ctx = build_ssl_context(ca_file)                    # TLS 1.2+ và ghim CA của máy chủ (nếu có)
     http = httpx.Client(base_url=base_url, verify=ctx, timeout=10.0)
-    sc = SyncClient(core, http, tokens, api, on_tokens=on_tokens, dns=dns)
+    sc = SyncClient(core, http, tokens, api, on_tokens=on_tokens, dns=dns, net_guard=net_guard)
     ws_url = base_url.replace("https://", "wss://").replace("http://", "ws://") + "/commands/ws"
 
     def _open_ws(url: str, **kw):
@@ -178,6 +290,10 @@ def _start_dns(core, api, data_dir: Path, link: dict | None, log):
         up_host, up_port = "1.1.1.1", 53
 
     try:
+        extra_blocked = ()
+        if os.environ.get("OGK_NET_GUARD", "0").strip() == "1":
+            from agent.net_guard import KNOWN_VPN_PROXY_DOMAINS
+            extra_blocked = KNOWN_VPN_PROXY_DOMAINS
         bridge = DnsBridge(
             core, api, data_dir,
             bind_port=port,
@@ -185,6 +301,7 @@ def _start_dns(core, api, data_dir: Path, link: dict | None, log):
             upstream_port=up_port,
             allow_loopback_upstream=allow_lb,
             enforce_windows_acl=False,
+            extra_blocked_domains=extra_blocked,
             log=log,
         )
         if getattr(core, "_doc", None) is not None:
@@ -199,8 +316,85 @@ def _start_dns(core, api, data_dir: Path, link: dict | None, log):
         return None
 
 
+def _start_http_proxy(core, dns, link: dict | None, log):
+    enabled_env = os.environ.get("OGK_HTTP_PROXY", "0").strip().lower()
+    if enabled_env not in ("1", "true", "yes", "on") and not (link and link.get("http_proxy_enabled")):
+        return None
+    try:
+        from agent.dns_proxy.filter import DomainFilter
+        from agent.http_proxy import HttpFilteringProxy, HttpProxyConfig
+    except Exception:
+        log.exception("Không nạp được module HTTP Proxy")
+        return None
+
+    port = int(os.environ.get("OGK_HTTP_PROXY_PORT") or (link.get("http_proxy_port", 8080) if link else 8080))
+    raw_paths = os.environ.get("OGK_BLOCKED_PATHS", "").strip()
+    blocked_paths = tuple(p.strip() for p in raw_paths.split(",") if p.strip())
+    server_ips = _resolve_server_ips(link.get("server_url") if link else None)
+    dfilter = dns.domain_filter if dns is not None else DomainFilter()
+    on_ev = dns._on_dns_event if dns is not None else None
+    cfg = HttpProxyConfig(
+        bind_host="127.0.0.1",
+        bind_port=port,
+        block_direct_ip=True,
+        block_vpn_dot_ports=True,
+        blocked_paths=blocked_paths,
+        exempt_ips=frozenset(server_ips),
+    )
+    try:
+        proxy = HttpFilteringProxy(
+            cfg, dfilter, on_event=on_ev,
+            is_paused=getattr(core, "is_paused", lambda: False),
+        )
+        addr = proxy.start_in_background()
+        log.info("HTTP/HTTPS Filtering Proxy đã chạy tại %s:%d (chặn IP trực tiếp & lọc đường dẫn)", addr[0], addr[1])
+        return proxy
+    except Exception as exc:
+        log.warning("Không mở được HTTP/HTTPS Proxy cổng %d: %s", port, exc)
+        return None
+
+
+def _start_net_guard_and_wfp(core, api, link: dict | None, log):
+    enabled = os.environ.get("OGK_NET_GUARD", "0").strip().lower() in ("1", "true", "yes", "on")
+    if not enabled:
+        return None, None
+    wfp = None
+    guard = None
+    server_ips = _resolve_server_ips(link.get("server_url") if link else None)
+    try:
+        from agent.wfp_filter import WfpDynamicGuard
+        wfp = WfpDynamicGuard(server_ips=server_ips)
+        ok, msg = wfp.start()
+        if ok:
+            log.info("WFP NetGuard: %s", msg)
+        else:
+            log.warning("WFP NetGuard chưa bật được (%s) — tiếp tục với lớp giám sát NetGuard", msg)
+            wfp = None
+    except Exception as exc:
+        log.warning("Lỗi khởi tạo WFP NetGuard: %s", exc)
+        wfp = None
+
+    try:
+        from agent.net_guard import NetGuard
+        disable_vpn_if = os.environ.get("OGK_DISABLE_VPN_ADAPTER", "1").strip() == "1"
+        guard = NetGuard(
+            core=core,
+            api=api,
+            enforce_dns=True,
+            enforce_vpn_processes=True,
+            enforce_disable_vpn_adapter=disable_vpn_if,
+            logger=log,
+        )
+        guard.start(interval=15.0)
+        log.info("NetGuard chống vượt rào (DNS drift / VPN / Safe Mode) đã bật")
+    except Exception as exc:
+        log.warning("Không bật được NetGuard: %s", exc)
+        guard = None
+    return guard, wfp
+
+
 def start_link(core, data_dir, log) -> LinkHandle:
-    """Mở IPC cho Tray + DNS Proxy rồi (nếu đã ghép đôi) bật đồng bộ. Lỗi ở đây KHÔNG được làm chết dịch vụ."""
+    """Mở IPC cho Tray + DNS Proxy + (tùy chọn) HTTP Proxy / NetGuard WFP rồi bật đồng bộ."""
     data_dir = Path(data_dir)
     try:
         from agent.ipc_server import IpcCore, PipeIpcServer, write_token
@@ -216,6 +410,8 @@ def start_link(core, data_dir, log) -> LinkHandle:
 
     link, sync = load_link(data_dir), None
     dns = _start_dns(core, api, data_dir, link, log)
+    http_proxy = _start_http_proxy(core, dns, link, log)
+    net_guard, wfp = _start_net_guard_and_wfp(core, api, link, log)
     if not link:
         log.warning("Chưa có link.json: agent chạy ngoại tuyến. Hãy ghép đôi: python -m agent.pair --server ... --code ...")
     else:
@@ -226,9 +422,15 @@ def start_link(core, data_dir, log) -> LinkHandle:
             sync = start_sync(core, api, link["server_url"],
                               {"access_token": link["access_token"], "refresh_token": link["refresh_token"]},
                               link.get("ca_file"), float(link.get("sync_interval", 60)),
-                              on_tokens=save_tokens, dns=dns)
+                              on_tokens=save_tokens, dns=dns, net_guard=net_guard)
             log.info("Đồng bộ với %s mỗi %ss", link["server_url"], link.get("sync_interval", 60))
         except Exception:
             log.exception("Không bật được đồng bộ (agent vẫn chạy ngoại tuyến)")
     missing_stop = link.get("tray_missing_stop_sec", DEFAULT_TRAY_MISSING_STOP_SEC) if link else DEFAULT_TRAY_MISSING_STOP_SEC
-    return LinkHandle(api, sync, pipe, missing_stop, dns=dns)
+    auto_restart = os.environ.get("OGK_TRAY_AUTO_RESTART", "0").strip() == "1"
+    restarter = (lambda: relaunch_tray_in_active_session(data_dir, log)) if auto_restart else None
+    return LinkHandle(
+        api, sync, pipe, missing_stop,
+        dns=dns, http_proxy=http_proxy, net_guard=net_guard, wfp=wfp,
+        tray_restarter=restarter,
+    )

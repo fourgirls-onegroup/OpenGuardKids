@@ -53,6 +53,7 @@ class App:
             menu=pystray.Menu(
                 pystray.MenuItem(lambda i: self.remaining_text(), None, enabled=False),
                 pystray.MenuItem("Xin thêm giờ", lambda: self.post(ui.show_request, self)),
+                pystray.MenuItem("Nhiệm vụ thưởng giờ", lambda: self.post(ui.show_tasks, self)),
                 pystray.MenuItem("Em nghĩ trang này bị chặn nhầm", lambda: self.post(ui.show_block, self)),
                 pystray.MenuItem("Ứng dụng này ghi nhận gì về em", lambda: self.post(ui.show_transparency, self)),
                 pystray.MenuItem("Nhắc nghỉ mắt 20-20-20", lambda: self.post(ui.show_eye_break, self)),

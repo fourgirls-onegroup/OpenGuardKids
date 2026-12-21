@@ -8,6 +8,7 @@ Gỡ:                                                      python agent\\service
 import argparse
 import logging
 import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -104,6 +105,9 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
                     if self._wait_stop(RETRY_CONFIG_SEC):
                         return
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
+            # Trong Windows Service: mặc định bật tự khởi chạy lại Tray minh bạch (NT1/M3) và NetGuard WFP
+            os.environ.setdefault("OGK_TRAY_AUTO_RESTART", "1")
+            os.environ.setdefault("OGK_NET_GUARD", "1")
             link = start_link(core, data_dir, log)          # PHẢI gọi trước run_loop: nó bọc core.tick
             def _should_stop(s: float) -> bool:
                 if self._wait_stop(s):
@@ -140,6 +144,14 @@ if __name__ == "__main__":
         ap = argparse.ArgumentParser(prog="python agent\\service.py debug")
         ap.add_argument("--auto-dns", action="store_true",
                         help="Tự trỏ DNS các card mạng đang bật về 127.0.0.1 / ::1 khi chạy và tự khôi phục DHCP khi dừng")
+        ap.add_argument("--net-guard", action="store_true",
+                        help="Bật bộ lọc WFP động + chống vượt rào DNS/DoH/DoT/VPN/Safe Mode (cần Administrator)")
+        ap.add_argument("--http-proxy", action="store_true",
+                        help="Bật HTTP/HTTPS Filtering Proxy cục bộ (lọc đường dẫn, chặn IP trực tiếp, trang chặn NT4)")
+        ap.add_argument("--http-proxy-port", type=int, default=8080,
+                        help="Cổng HTTP/HTTPS Proxy cục bộ (mặc định: 8080)")
+        ap.add_argument("--tray-auto-restart", action="store_true",
+                        help="Tự động khởi chạy lại Tray UI nếu bị đóng giữa chừng (NT1/M3)")
         ap.add_argument("--lock-mode", choices=["log", "wts"], default=None,
                         help="Ghi đè lock_mode (wts = khóa màn hình Windows thật)")
         ap.add_argument("--lock-limit", type=int, default=None,
@@ -149,6 +161,13 @@ if __name__ == "__main__":
             os.environ["OGK_LOCK_MODE"] = dbg_args.lock_mode
         if dbg_args.lock_limit is not None:
             os.environ["OGK_LOCK_LIMIT"] = str(dbg_args.lock_limit)
+        if dbg_args.net_guard:
+            os.environ["OGK_NET_GUARD"] = "1"
+        if dbg_args.http_proxy:
+            os.environ["OGK_HTTP_PROXY"] = "1"
+            os.environ["OGK_HTTP_PROXY_PORT"] = str(dbg_args.http_proxy_port)
+        if dbg_args.tray_auto_restart:
+            os.environ["OGK_TRAY_AUTO_RESTART"] = "1"
 
         data_dir = default_data_dir()
         log = setup_logging(data_dir)
@@ -172,13 +191,15 @@ if __name__ == "__main__":
         core = None
         link = None
         auto_dns_adapters: list[str] = []
+        proxy_enabled = False
+        doh_disabled = False
         try:
             log.info("Chạy thử dịch vụ ở chế độ debug (thư mục dữ liệu: %s)", data_dir)
             core = build_core(data_dir, activity=activity, log=log)
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
             link = start_link(core, data_dir, log)
 
-            use_auto_dns = dbg_args.auto_dns or os.environ.get("OGK_AUTO_DNS", "0").strip() == "1"
+            use_auto_dns = dbg_args.auto_dns or dbg_args.net_guard or os.environ.get("OGK_AUTO_DNS", "0").strip() == "1"
             if link.dns is not None and link.dns.started and link.dns.proxy.config.bind_port == 53:
                 try:
                     from agent import win_dns
@@ -201,6 +222,28 @@ if __name__ == "__main__":
                 except Exception as exc:
                     log.warning("Không kiểm tra được cấu hình DNS Windows: %s", exc)
 
+            if dbg_args.net_guard:
+                try:
+                    from agent import win_dns
+                    done_doh = win_dns.set_browser_doh_policy(True)
+                    if done_doh:
+                        doh_disabled = True
+                        log.info("NetGuard: đã tắt DoH trình duyệt qua Policy (%s)", ", ".join(done_doh))
+                except PermissionError:
+                    log.warning("NetGuard: cần Administrator để đặt chính sách tắt DoH trình duyệt.")
+                except Exception as exc:
+                    log.warning("NetGuard: không đặt được chính sách DoH: %s", exc)
+
+            if link.http_proxy is not None:
+                try:
+                    from agent import win_dns
+                    _, pport = link.http_proxy.address
+                    proxy_enabled = win_dns.enable_system_proxy("127.0.0.1", pport)
+                    if proxy_enabled:
+                        log.info("Đã bật Windows System Proxy -> 127.0.0.1:%d (tự tắt khi dừng)", pport)
+                except Exception as exc:
+                    log.warning("Không bật được System Proxy: %s", exc)
+
             def _debug_stop(seconds: float) -> bool:
                 if _debug_wait(seconds):
                     return True
@@ -216,6 +259,20 @@ if __name__ == "__main__":
             log.exception("Debug dừng vì lỗi")
             raise
         finally:
+            if proxy_enabled:
+                try:
+                    from agent import win_dns
+                    win_dns.disable_system_proxy()
+                    log.info("Đã tắt Windows System Proxy")
+                except Exception:
+                    log.exception("Không tắt được System Proxy")
+            if doh_disabled:
+                try:
+                    from agent import win_dns
+                    win_dns.set_browser_doh_policy(False)
+                    log.info("Đã khôi phục chính sách DoH trình duyệt")
+                except Exception:
+                    pass
             if auto_dns_adapters:
                 try:
                     from agent import win_dns
@@ -236,3 +293,10 @@ if __name__ == "__main__":
         servicemanager.StartServiceCtrlDispatcher()
     else:
         win32serviceutil.HandleCommandLine(OpenGuardKidsService)
+        if "install" in [a.lower() for a in sys.argv[1:]]:
+            # M5: Cấu hình Service Recovery Options để SCM tự khởi động lại dịch vụ trong 5 giây nếu bị dừng bất ngờ
+            subprocess.run(
+                ["sc", "failure", OpenGuardKidsService._svc_name_,
+                 "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"],
+                capture_output=True, text=True, check=False,
+            )

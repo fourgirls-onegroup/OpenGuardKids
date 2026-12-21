@@ -120,6 +120,19 @@ class ChildRequest(Base):
     client_uid: Mapped[str | None] = mapped_column(String(64)) # khóa chống gửi trùng khi agent gửi lại
     decided_at: Mapped[datetime | None]
 
+class RewardTask(Base):
+    __tablename__ = "reward_task"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    child_id: Mapped[str] = mapped_column(ForeignKey("child.id"), index=True)
+    title: Mapped[str] = mapped_column(EncStr)
+    reward_minutes: Mapped[int]
+    status: Mapped[str] = mapped_column(default="assigned")    # assigned | submitted | completed | cancelled
+    created_by: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    submitted_at: Mapped[datetime | None]
+    completed_at: Mapped[datetime | None]
+
+
 class AuditLog(Base):
     __tablename__ = "audit_log"
     id: Mapped[int] = mapped_column(primary_key=True)

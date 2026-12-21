@@ -5,9 +5,11 @@ from ..timeutil import iso_z
 
 CHILD_VISIBLE = {"policy_update", "policy_reset", "command_create",
                  "device_enrolled", "device_revoked", "device_uninstall", "data_delete",
-                 "request_created", "request_decided"}
+                 "request_created", "request_decided",
+                 "task_created", "task_submitted", "task_completed", "task_cancelled"}
 PARENT_ONLY = {"child_created", "code_created", "clock_skew",
-               "refresh_reuse_detected", "data_delete_denied", "device_uninstall_denied", "tray_hidden"}
+               "refresh_reuse_detected", "data_delete_denied", "device_uninstall_denied",
+               "tray_hidden", "bypass_detected"}
 
 POLICY_LABELS = [
     ("schedule", "Lịch cho phép dùng máy thay đổi"),
@@ -73,6 +75,19 @@ def summarize(action: str, old, new) -> str:
         n = new or {}
         what = "xin thêm giờ" if n.get("kind") == "more_time" else "báo chặn nhầm"
         return f"Yêu cầu {what}: Ba/Mẹ đã {'đồng ý' if n.get('status') == 'approved' else 'từ chối'}"
+    if action == "task_created":
+        n = new or {}
+        return f"Giao nhiệm vụ thưởng +{n.get('reward_minutes', 15)} phút"
+    if action == "task_submitted":
+        return "Em báo đã hoàn thành nhiệm vụ thưởng giờ"
+    if action == "task_completed":
+        n = new or {}
+        return f"Xác nhận hoàn thành nhiệm vụ & thưởng +{n.get('reward_minutes', 15)} phút"
+    if action == "task_cancelled":
+        return "Hủy một nhiệm vụ thưởng giờ"
+    if action == "bypass_detected":
+        alerts = (new or {}).get("alerts") or []
+        return "Phát hiện dấu hiệu vượt rào: " + ", ".join(str(a) for a in alerts[:5])
     if action == "data_delete":
         n = new or {}
         return f"Xóa toàn bộ dữ liệu hoạt động ({n.get('events_deleted', 0)} sự kiện)"
@@ -100,7 +115,7 @@ def to_item(row: AuditLog, for_child: bool) -> dict:
     item = {"id": row.id, "ts": iso_z(row.ts), "action": row.action,
             "summary": summarize(row.action, old, new)}
     if for_child:
-        item["by"] = "Em" if row.action == "request_created" else "Ba/Mẹ"      # trẻ không cần thấy IP hay mã tài khoản của phụ huynh
+        item["by"] = "Em" if row.action in ("request_created", "task_submitted") else "Ba/Mẹ"      # trẻ không cần thấy IP hay mã tài khoản của phụ huynh
     else:
         item.update(actor_type=row.actor_type, actor_id=row.actor_id, ip=row.ip,
                     target=row.target, old=old, new=new)

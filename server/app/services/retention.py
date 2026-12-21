@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from ..config import settings
 from ..models import (ChildRequest, Command, Event, PairingCode, RefreshToken,
-                      Session as SessionRow, utcnow)
+                      RewardTask, Session as SessionRow, utcnow)
 
 def purge_old(db: Session, days: int | None = None) -> dict:
     """Xóa dữ liệu quá hạn. Trả về số dòng đã xóa ở mỗi bảng."""
@@ -19,6 +19,7 @@ def purge_old(db: Session, days: int | None = None) -> dict:
     counts = {
         "events": run(delete(Event).where(Event.ts < cutoff)),
         "child_requests": run(delete(ChildRequest).where(ChildRequest.created_at < cutoff)),
+        "reward_tasks": run(delete(RewardTask).where(RewardTask.created_at < cutoff)),
         "commands": run(delete(Command).where(Command.created_at < cutoff)),
         "sessions": run(delete(SessionRow).where(SessionRow.expires_at < now)),
         "pairing_codes": run(delete(PairingCode).where(PairingCode.expires_at < now)),

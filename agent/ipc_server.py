@@ -25,7 +25,7 @@ log = logging.getLogger("ogk.ipc")
 MAX_LINE = 64 * 1024
 ALLOWED_MINUTES = (15, 30, 60)
 # method ghi -> (số lần tối đa, cửa sổ giây)
-WRITE_LIMITS = {"request_extra_time": (3, 3600), "report_false_block": (5, 3600)}
+WRITE_LIMITS = {"request_extra_time": (3, 3600), "report_false_block": (5, 3600), "submit_task": (10, 3600)}
 
 
 class AgentApi:
@@ -54,6 +54,12 @@ class AgentApi:
 
     def tray_ping(self) -> None:  # đánh dấu Tray còn sống (watchdog của agent dùng)
         raise NotImplementedError
+
+    def get_tasks(self) -> list:  # F1: danh sách nhiệm vụ thưởng giờ của bé
+        return []
+
+    def submit_task(self, task_id: int) -> dict:  # F1: bé báo đã hoàn thành nhiệm vụ
+        return {"task_id": task_id, "status": "submitted"}
 
 
 class RateLimiter:
@@ -124,6 +130,8 @@ class IpcCore:
             "get_request_status": self._h_request_status,
             "request_extra_time": self._h_extra_time,
             "report_false_block": self._h_false_block,
+            "get_tasks": lambda p: self.api.get_tasks(),
+            "submit_task": self._h_submit_task,
             "ping_tray": self._h_ping,
         }
 
@@ -169,6 +177,12 @@ class IpcCore:
             raise ValueError("subject required")
         return self._dedup_call(p, lambda: self.api.enqueue_request(
             "false_block", {"subject": subject, "note": note}))
+
+    def _h_submit_task(self, p):
+        tid = int(p.get("task_id", 0))
+        if tid <= 0:
+            raise ValueError("task_id must be positive")
+        return self.api.submit_task(tid)
 
     # --- xử lý một dòng ---
     def handle_line(self, line: str) -> Tuple[str, bool]:

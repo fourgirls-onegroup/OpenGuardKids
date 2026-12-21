@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import Principal, current_any, scoped_child_or_me
+from ..services.pdf_report import render_weekly_pdf
 from ..services.reports import (MAX_RANGE_DAYS, block_counts, daily_usage,
                                 top_subjects, vn_today, weekly_usage)
 
@@ -78,3 +79,17 @@ def export_csv(child_id: str, d_from: date | None = FROM, d_to: date | None = TO
         w.writerow([r["day"], round(r["seconds"] / 60), k["blocked_apps"], k["blocked_domains"]])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": 'attachment; filename="report.csv"'})
+
+
+@router.get("/children/{child_id}/export.pdf")
+def export_pdf(child_id: str, d_from: date | None = FROM, d_to: date | None = TO,
+               who: Principal = Depends(current_any), db: Session = Depends(get_db)):
+    child = scoped_child_or_me(db, who, child_id)
+    a, b = _range(d_from, d_to, 7)
+    usage = daily_usage(db, child.id, a, b)
+    blk = block_counts(db, child.id, a, b)
+    apps = top_subjects(db, child.id, "app", 10, a, b)
+    doms = top_subjects(db, child.id, "domain", 10, a, b)
+    pdf_bytes = render_weekly_pdf(child.display_name, a, b, usage, blk, apps, doms)
+    return Response(pdf_bytes, media_type="application/pdf",
+                    headers={"Content-Disposition": 'attachment; filename="report.pdf"'})

@@ -119,6 +119,7 @@ class CoreApi(AgentApi):
         self._last_ping = mono()               # cho Tray một khoảng để khởi động
         self.hub = None
         self._prev = {"lock": False, "grace": False}
+        self._pending_task_submits: set[int] = set()
 
     # ---- watchdog Tray (NT1) ----
     def tray_ping(self) -> None:
@@ -183,6 +184,30 @@ class CoreApi(AgentApi):
     def get_request_status(self, request_id: str):
         it = self.book.get(request_id)
         return {"status": it["status"], "reply": it["reply"]} if it else None
+
+    # ---- nhiệm vụ thưởng giờ (F1 CÓ THÌ TỐT) ----
+    def get_tasks(self) -> list:
+        return list(self.cache.get("tasks", []))
+
+    def submit_task(self, task_id: int) -> dict:
+        with self.lock:
+            self._pending_task_submits.add(int(task_id))
+            tasks = [dict(t) for t in self.cache.get("tasks", [])]
+            for t in tasks:
+                if t.get("id") == int(task_id) and t.get("status") == "assigned":
+                    t["status"] = "submitted"
+            self.cache.set("tasks", tasks)
+        return {"task_id": int(task_id), "status": "submitted"}
+
+    def drain_task_submits(self) -> list[int]:
+        with self.lock:
+            out = sorted(self._pending_task_submits)
+            self._pending_task_submits.clear()
+            return out
+
+    def requeue_task_submits(self, task_ids: list[int]) -> None:
+        with self.lock:
+            self._pending_task_submits.update(int(x) for x in task_ids)
 
     # ---- đẩy sự kiện sang Tray ----
     def attach(self, hub) -> None:

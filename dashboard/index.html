@@ -149,7 +149,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
       <div class="st"><i data-i="msg"></i><div><b id="sReq"></b><span>Yêu cầu đang chờ</span></div></div>
     </div>
     <div class="card">
-      <div class="ch"><div><h3>Mức dùng hôm nay</h3><p>So với hạn mức của ngày hôm nay. Chỉ lưu tên ứng dụng, tên miền, thời lượng, giữ 90 ngày.</p></div><button class="lnk edit" id="exportCsv">Tải báo cáo CSV</button></div>
+      <div class="ch"><div><h3>Mức dùng hôm nay</h3><p>So với hạn mức của ngày hôm nay. Chỉ lưu tên ứng dụng, tên miền, thời lượng, giữ 90 ngày.</p></div><div style="display:flex;gap:14px;flex-wrap:wrap"><button class="lnk" id="exportCsv">Tải CSV</button><button class="lnk" id="exportPdf">Tải báo cáo PDF</button></div></div>
       <div class="cb"><div class="own">
         <div class="dw"><div class="donut" id="ring"></div><div class="dc"><b id="sPct"></b><span><span id="sUsed2"></span> / <span id="sQuota2"></span> phút</span></div></div>
         <div class="tp"><h4>Top 10 ứng dụng</h4><div id="topApps"></div></div></div>
@@ -224,7 +224,15 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
 <p class="note edit">Máy bé áp dụng thay đổi trong vòng 60 giây. Mọi thay đổi được ghi vào nhật ký và bé xem được.</p>
 </section>
 
-<section id="p-req" hidden><div class="card"><div class="ch"><div><h3>Yêu cầu của bé</h3><p>Bé có quyền xin thêm giờ hoặc báo trang bị chặn nhầm. Mỗi yêu cầu đều cần có phản hồi.</p></div></div><div class="cb" id="reqList"></div></div></section>
+<section id="p-req" hidden class="stack">
+  <div class="card"><div class="ch"><div><h3>Nhiệm vụ thưởng giờ</h3><p>Phụ huynh giao nhiệm vụ cho bé. Khi bé hoàn thành và phụ huynh xác nhận, thời gian thưởng sẽ tự động cộng ngay vào máy bé.</p></div></div>
+    <div class="cb">
+      <div class="row edit"><input id="taskTitle" maxlength="120" placeholder="Ví dụ: Làm xong bài tập Toán" style="flex:1;min-width:200px"><select id="taskMin"><option value="10">+10 phút</option><option value="15" selected>+15 phút</option><option value="20">+20 phút</option><option value="30">+30 phút</option><option value="45">+45 phút</option><option value="60">+60 phút</option></select><button class="pri" id="taskAdd">Giao nhiệm vụ</button></div>
+      <div id="taskList"><p class="sub">Chưa có nhiệm vụ nào.</p></div>
+    </div>
+  </div>
+  <div class="card"><div class="ch"><div><h3>Yêu cầu của bé</h3><p>Bé có quyền xin thêm giờ hoặc báo trang bị chặn nhầm. Mỗi yêu cầu đều cần có phản hồi.</p></div></div><div class="cb" id="reqList"></div></div>
+</section>
 
 <section id="p-dev" hidden><div class="card"><div class="ch"><h3>Thiết bị của bé</h3></div><div class="cb">
   <div class="tw"><table><thead><tr><th>Máy</th><th>Trạng thái</th><th>Phiên bản chính sách</th><th></th></tr></thead><tbody id="devList"></tbody></table></div>
@@ -311,6 +319,7 @@ function resetView(){
   [$('ring'),$('topRing')].forEach(r=>r.style.setProperty('--p',0));
   $('topApps').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';$('topDom').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';$('chart').innerHTML='<p class="sub">Chưa có dữ liệu.</p>';
   $('reqList').innerHTML='<p class="sub">Chưa có yêu cầu nào.</p>';
+  $('taskList').innerHTML='<p class="sub">Chưa có nhiệm vụ nào.</p>';
   $('auditList').innerHTML='<tr><td colspan="6">Chưa có thay đổi nào.</td></tr>';
   $('devList').innerHTML='<tr><td colspan="4">Hãy thêm hồ sơ bé bên dưới trước khi ghép thiết bị.</td></tr>';
   ['appRules','domRules','exList','catBox','gbBox','stBox','grid'].forEach(i=>$(i).innerHTML='');
@@ -361,14 +370,15 @@ $('nav').onclick=e=>{const b=e.target.closest('button');if(b){curTab=b.dataset.k
 
 async function load(){
   const id=encodeURIComponent(cur.id);
-  const [p,daily,apps,doms,blocks,reqs,devs,audit,wk]=await Promise.all([
+  const [p,daily,apps,doms,blocks,reqs,devs,audit,wk,tasks]=await Promise.all([
     api('GET',`/policy/children/${id}`),api('GET',`/reports/children/${id}/daily`),
     api('GET',`/reports/children/${id}/top?kind=app`),api('GET',`/reports/children/${id}/top?kind=domain`),
     api('GET',`/reports/children/${id}/blocks`),api('GET',`/requests/children/${id}`),
-    api('GET',`/children/${id}/devices`),api('GET',`/audit/children/${id}?limit=50`),api('GET',`/reports/children/${id}/weekly`)]);
+    api('GET',`/children/${id}/devices`),api('GET',`/audit/children/${id}?limit=50`),api('GET',`/reports/children/${id}/weekly`),
+    api('GET',`/tasks/children/${id}`).catch(()=>[])]);
   pol=p;sched=p.policy.schedule.map(r=>[...r].map(c=>c==='1'));setDirty(false);
-  pendingN=reqs.filter(r=>r.status==='pending').length;hasDevice=devs.length>0;syncDeviceControls();
-  _d=[daily,apps.items,doms.items,blocks];weeks=wk.weeks||[];_auditItems=audit.items||[];setChart('D');drawGrid();drawRules();drawReq(reqs);drawDev(devs);$('aDev').textContent=devs.filter(d=>d.online).length+'/'+devs.length;$('aVer').textContent='v'+p.version;$('topBadge').textContent='v'+p.version;$('sideVer').textContent='Chính sách phiên bản '+p.version;drawAudit(_auditItems);
+  pendingN=reqs.filter(r=>r.status==='pending').length+tasks.filter(t=>t.status==='submitted').length;hasDevice=devs.length>0;syncDeviceControls();
+  _d=[daily,apps.items,doms.items,blocks];weeks=wk.weeks||[];_auditItems=audit.items||[];setChart('D');drawGrid();drawRules();drawTasks(tasks);drawReq(reqs);drawDev(devs);$('aDev').textContent=devs.filter(d=>d.online).length+'/'+devs.length;$('aVer').textContent='v'+p.version;$('topBadge').textContent='v'+p.version;$('sideVer').textContent='Chính sách phiên bản '+p.version;drawAudit(_auditItems);
   $('qWeek').value=p.policy.quota_weekday_min;$('qEnd').value=p.policy.quota_weekend_min;$('ver').textContent='Phiên bản chính sách: '+p.version;
   drawTabs(curTab,pendingN);
 }
@@ -401,6 +411,7 @@ $('wipeOk').onclick=guard(async()=>{if(!cur)return toast('Hãy thêm hồ sơ b�
   const r=await api('POST',`/children/${encodeURIComponent(cur.id)}/data/delete`,{password:$('wipePw').value});
   $('wipePw').value='';$('wipeBox').hidden=true;toast(`Đã xóa ${r.events_deleted} sự kiện; lệnh xóa bộ nhớ đệm đã gửi tới máy bé`);await load()});
 $('exportCsv').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.csv`;a.click()};
+$('exportPdf').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.pdf`;a.click()};
 
 /* ---- Ma trận lịch 7x48 (hàng 0 = Thứ Hai, khớp agent) ---- */
 const sum=()=>$('gSum').textContent=`Tổng ${sched.flat().filter(Boolean).length/2} giờ được dùng mỗi tuần`;
@@ -431,6 +442,36 @@ const savePol=guard(async()=>{
   catch(e){toast(e.message)}   // 409: có người vừa sửa, tải lại bên dưới
   await load()});
 $('saveSched').onclick=savePol;$('saveRules').onclick=savePol;$('saveRulesTop').onclick=savePol;
+
+/* ---- Nhiệm vụ thưởng giờ (F1) ---- */
+const TST={assigned:'Đang làm',submitted:'Bé báo đã xong',completed:'Đã thưởng giờ',cancelled:'Đã hủy'};
+function drawTasks(list){
+  $('taskList').innerHTML=list.length?list.map(t=>{
+    const cls=t.status==='completed'?'done':t.status==='cancelled'?'no':t.status==='submitted'?'wait':'';
+    const active=t.status==='assigned'||t.status==='submitted';
+    return `<div class="req" data-tid="${esc(t.id)}"><p><b>${esc(t.title)}</b> · <span class="tag">+${esc(t.reward_minutes)} phút</span> <span class="tag ${cls}">${TST[t.status]||esc(t.status)}</span></p>
+    <p class="sub" style="margin:2px 0">Giao lúc ${fmtTs(t.created_at)}${t.completed_at?' · Thưởng lúc '+fmtTs(t.completed_at):''}</p>
+    ${active?`<div class="row edit"><button class="pri" data-ta="complete">Xác nhận &amp; Thưởng +${esc(t.reward_minutes)} phút</button><button class="bad" data-ta="cancel">Hủy</button></div>`:''}</div>`;
+  }).join(''):'<p class="sub">Chưa có nhiệm vụ nào.</p>';
+}
+$('taskAdd').onclick=guard(async()=>{
+  if(!cur)return toast('Hãy thêm hồ sơ bé trước');
+  const title=$('taskTitle').value.trim(),reward_minutes=+$('taskMin').value;
+  if(!title)return toast('Hãy nhập tên nhiệm vụ');
+  await api('POST',`/tasks/children/${encodeURIComponent(cur.id)}`,{title,reward_minutes});
+  $('taskTitle').value='';toast(`Đã giao nhiệm vụ (+${reward_minutes} phút)`);curTab='req';await load();
+});
+$('taskList').onclick=guard(async e=>{
+  const b=e.target.closest('button[data-ta]');if(!b)return;
+  const tid=b.closest('.req').dataset.tid;
+  if(b.dataset.ta==='complete'){
+    const r=await api('POST',`/tasks/${tid}/complete`);
+    toast(r.commands_pushed?`Đã thưởng +${r.reward_minutes} phút ngay tới máy bé!`:`Đã xác nhận hoàn thành (+${r.reward_minutes} phút). Giờ thưởng sẽ cộng khi máy bé trực tuyến.`);
+  }else{
+    await api('DELETE',`/tasks/${tid}`);toast('Đã hủy nhiệm vụ');
+  }
+  curTab='req';await load();
+});
 
 /* ---- Yêu cầu của bé ---- */
 const KIND={more_time:'Xin thêm giờ',unblock:'Báo chặn nhầm'},ST={pending:'Đang chờ',approved:'Đã duyệt',denied:'Đã từ chối'};
@@ -541,6 +582,7 @@ if(new URLSearchParams(location.search).has('demo')){
    'GET blocks':()=>({total_apps:2,total_domains:5}),
    'GET weekly':()=>({weeks:[27000,31000,29000,18500].map((x,i)=>({week_start:dk(21-7*i),seconds:x}))}),
    'GET requests':()=>reqs,
+   'GET tasks':()=>[{id:1,title:'Hoàn thành bài tập Toán',reward_minutes:15,status:'submitted',created_at:iso(90)},{id:2,title:'Đọc sách 20 phút',reward_minutes:20,status:'completed',created_at:iso(1500),completed_at:iso(1200)}],
    'GET devices':()=>[{id:'d1',name:'PC phòng khách',online:true,policy_version:3},{id:'d2',name:'Laptop học bài',online:false,policy_version:2}],
    'GET audit':()=>({items:[{ts:iso(60),actor_type:'parent',ip:'192.168.1.10',summary:'Cập nhật chính sách',old:{quota_weekday_min:60},new:{quota_weekday_min:75}},{ts:iso(4000),actor_type:'parent',ip:'192.168.1.10',summary:'Ghép máy mới',old:null,new:null}]}),
    'PUT policy':()=>({version:4}),'POST /commands':()=>({commands:[]}),

@@ -246,7 +246,26 @@ python -m agent.win_dns restore-doh     # Gỡ Policy DoH sau khi test
    - Chọn **Nhắc nghỉ mắt 20-20-20** → kiểm tra cửa sổ gợi ý nghỉ mắt.
 2. Trên Dashboard → tab **Yêu cầu** → nhập lời nhắn và bấm **Duyệt** hoặc **Từ chối** → Tray hiển thị phản hồi của phụ huynh.
 3. Trên Dashboard → bấm nút **Bé** (hoặc **Xem như bé**) ở góc trên để đối chiếu màn hình minh bạch web.
-4. Trên Dashboard → bấm **Tải báo cáo CSV** để xuất báo cáo tuần ra tệp `report.csv`.
+4. Trên Dashboard → bấm **Tải CSV** (`report.csv`) hoặc **Tải báo cáo PDF** (`report.pdf`, F3 NÊN CÓ) để xuất báo cáo tuần đầy đủ biểu đồ và Top 10 ứng dụng/tên miền.
+5. **Nhiệm vụ thưởng giờ (F1 CÓ THÌ TỐT):**
+   - Trên Dashboard → tab **Yêu cầu** → khung **Nhiệm vụ thưởng giờ**: nhập tên nhiệm vụ (vd: *"Làm xong bài tập Toán"*), chọn `+15 phút` → bấm **Giao nhiệm vụ**.
+   - Trên Tray UI → chuột phải biểu tượng **OK** → chọn **Nhiệm vụ thưởng giờ** → bấm **Em đã xong!**.
+   - Trên Dashboard → bấm **Xác nhận & Thưởng +15 phút** → máy bé nhận ngay `+15 phút` qua WebSocket trong ≤ 5 giây và ghi nhật ký kiểm toán.
+
+### Test 5b — Proxy HTTP/HTTPS cục bộ (F2 CÓ THÌ TỐT) & Chống vượt rào WFP/NetGuard (M3)
+Mở **PowerShell (Administrator)** để chạy Agent với đầy đủ lớp bảo vệ chống vượt rào:
+```powershell
+.\.venv\Scripts\python.exe agent\service.py debug --auto-dns --net-guard --http-proxy --tray-auto-restart
+```
+Kiểm chứng các kịch bản vượt rào M3:
+1. **Đổi DNS thủ công sang `8.8.8.8` / Cắm card mạng mới (USB Wi-Fi, USB tethering):** WFP chặn mọi UDP/TCP cổng 53 đi ra ngoài trừ tiến trình Agent (`nslookup facebook.com 8.8.8.8` bị từ chối/timeout), đồng thời NetGuard tự trỏ lại DNS về `127.0.0.1` và báo `bypass_detected` lên Dashboard.
+2. **DNS-over-HTTPS (DoH):** Policy HKLM tự tắt DoH trên Chrome/Edge/Brave/Firefox (`DnsOverHttpsMode=off`, `BuiltInDnsClientEnabled=0`); WFP chặn TCP/UDP 443 tới các IP DoH cứng (`1.1.1.1`, `8.8.8.8`, `9.9.9.9`...).
+3. **DNS-over-TLS (DoT):** WFP chặn toàn bộ TCP/UDP cổng `853` (`Test-NetConnection 1.1.1.1 -Port 853` thất bại).
+4. **VPN / Proxy công cộng:** WFP chặn cổng tunnel VPN phổ biến (`51820`, `1194`, `500/4500`, `1723`, `1701`, `1080`, `9050/9150`); NetGuard chặn tiến trình VPN phổ biến (WARP, WireGuard, OpenVPN, ProtonVPN, Psiphon, Tor...) kèm giải thích NT4 và phát hiện/ngắt card mạng ảo VPN.
+5. **Truy cập trực tiếp bằng địa chỉ IP & Lọc theo đường dẫn HTTP:** HTTP/HTTPS Proxy (`127.0.0.1:8080`) chặn truy cập IP công khai trực tiếp (`http://93.184.216.34/`, `CONNECT 93.184.216.34:443`), lọc theo đường dẫn HTTP (`OGK_BLOCKED_PATHS`), kiểm tra thụ động TLS SNI (không MITM) và trả trang HTML 403 tiếng Việt (NT4 + Tổng đài 111).
+6. **Tắt Tray UI trong Task Manager:** Với `--tray-auto-restart` (mặc định bật khi chạy Windows Service), Agent ghi nhận `tray_hidden` và tự khởi chạy lại Tray minh bạch trong phiên người dùng; nếu thực sự không thể hiển thị biểu tượng quá 120s thì Agent tự dừng theo nguyên tắc F5 chống chạy lén.
+7. **Safe Mode:** Khi Windows khởi động vào Safe Mode (`SM_CLEANBOOT != 0`), Agent phát hiện và báo `safe_mode_boot` lên Dashboard; tùy chọn đăng ký dịch vụ chạy trong *Safe Mode with Networking* bằng `python -m agent.win_dns safeboot-enable`.
+8. Khi bấm `Ctrl+C` dừng Agent debug, phiên WFP động (`FWPM_SESSION_FLAG_DYNAMIC`) tự hủy ngay trong nhân Windows, DNS về DHCP, System Proxy và chính sách DoH được khôi phục tự động.
 
 ### Test 6 — Bảo mật: Chống IDOR, Khóa sau 5 lần sai mật khẩu, Chống chạy lén & Xóa dữ liệu (F3/F5)
 1. **Chống IDOR:** Mở tab ẩn danh, đăng nhập bằng `khac@ogk.local` / `DemoOGK-2026!`. Thử gọi URL `/policy/children/<child_id_của_Bé_An>` → server trả `404` (không lộ dữ liệu nhà khác).

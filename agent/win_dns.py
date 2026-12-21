@@ -18,7 +18,11 @@ import sys
 _DOH_POLICY_KEYS = (
     ("Chrome", r"SOFTWARE\Policies\Google\Chrome"),
     ("Edge", r"SOFTWARE\Policies\Microsoft\Edge"),
+    ("Brave", r"SOFTWARE\Policies\BraveSoftware\Brave"),
 )
+_FIREFOX_DOH_KEY = r"SOFTWARE\Policies\Mozilla\Firefox\DNSOverHTTPS"
+_INTERNET_SETTINGS_KEY = r"Software\Microsoft\Windows\CurrentVersion\Internet Settings"
+_SAFEBOOT_NETWORK_KEY = r"SYSTEM\CurrentControlSet\Control\SafeBoot\Network"
 
 
 def _run_ps(script: str, timeout: float = 10.0) -> str:
@@ -59,6 +63,102 @@ def active_adapters() -> list[str]:
         if len(parts) == 4 and parts[0].lower() == "enabled" and parts[1].lower() == "connected":
             fallback.append(parts[3].strip())
     return fallback
+
+
+def get_adapter_details() -> list[dict[str, str]]:
+    """Trả về danh sách {name, description} của mọi card mạng đang Up (phục vụ phát hiện card VPN)."""
+    if os.name != "nt":
+        return []
+    raw = _run_ps(
+        "Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } "
+        "| Select-Object Name,InterfaceDescription | ConvertTo-Json -Compress"
+    )
+    if not raw:
+        return []
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        return []
+    rows = parsed if isinstance(parsed, list) else [parsed]
+    return [
+        {
+            "name": str(r.get("Name") or "").strip(),
+            "description": str(r.get("InterfaceDescription") or "").strip(),
+        }
+        for r in rows
+        if r.get("Name")
+    ]
+
+
+def disable_adapter(name: str) -> bool:
+    """Vô hiệu hóa một card mạng VPN đang bật (cần quyền Administrator)."""
+    if os.name != "nt" or not name:
+        return False
+    safe_name = name.replace("'", "''")
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-Command", f"Disable-NetAdapter -Name '{safe_name}' -Confirm:$false"],
+        capture_output=True, text=True, timeout=10.0, check=False,
+    )
+    return res.returncode == 0
+
+
+def _notify_wininet_proxy_change() -> None:
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        wininet = ctypes.WinDLL("wininet.dll")
+        wininet.InternetSetOptionW(0, 39, 0, 0)  # INTERNET_OPTION_SETTINGS_CHANGED
+        wininet.InternetSetOptionW(0, 37, 0, 0)  # INTERNET_OPTION_REFRESH
+    except Exception:
+        pass
+
+
+def enable_system_proxy(host: str = "127.0.0.1", port: int = 8080) -> bool:
+    """Bật System HTTP/HTTPS Proxy của Windows (HKCU) trỏ về Proxy lọc cục bộ của OpenGuard Kids."""
+    if os.name != "nt":
+        return False
+    import winreg
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _INTERNET_SETTINGS_KEY) as k:
+            winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, 1)
+            winreg.SetValueEx(k, "ProxyServer", 0, winreg.REG_SZ, f"{host}:{int(port)}")
+            winreg.SetValueEx(k, "ProxyOverride", 0, winreg.REG_SZ, "localhost;127.0.0.1;::1;<local>")
+        _notify_wininet_proxy_change()
+        return True
+    except OSError:
+        return False
+
+
+def disable_system_proxy() -> bool:
+    """Tắt System HTTP/HTTPS Proxy của Windows (HKCU)."""
+    if os.name != "nt":
+        return False
+    import winreg
+    try:
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _INTERNET_SETTINGS_KEY) as k:
+            winreg.SetValueEx(k, "ProxyEnable", 0, winreg.REG_DWORD, 0)
+        _notify_wininet_proxy_change()
+        return True
+    except OSError:
+        return False
+
+
+def set_safeboot_service(enable: bool, service_name: str = "OpenGuardKidsAgent") -> bool:
+    """Đăng ký hoặc gỡ dịch vụ trong SafeBoot\\Network (cơ chế chuẩn Microsoft, minh bạch, cần Admin)."""
+    if os.name != "nt":
+        return False
+    import winreg
+    subkey = f"{_SAFEBOOT_NETWORK_KEY}\\{service_name}"
+    if enable:
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, subkey) as k:
+            winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "Service")
+        return True
+    try:
+        winreg.DeleteKey(winreg.HKEY_LOCAL_MACHINE, subkey)
+        return True
+    except FileNotFoundError:
+        return False
 
 
 def get_dns_servers(adapters: list[str] | None = None) -> dict[str, dict[str, list[str]]]:
@@ -162,7 +262,7 @@ def restore_dns(adapters: list[str] | None = None) -> list[str]:
 
 
 def get_browser_doh_status() -> dict[str, str]:
-    """Đọc chính sách DnsOverHttpsMode của Chrome/Edge trong HKLM."""
+    """Đọc chính sách DnsOverHttpsMode của Chrome/Edge/Brave/Firefox trong HKLM."""
     if os.name != "nt":
         return {}
     import winreg
@@ -174,11 +274,17 @@ def get_browser_doh_status() -> dict[str, str]:
                 out[label] = str(val)
         except OSError:
             out[label] = "(chưa đặt — trình duyệt có thể tự bật DoH)"
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _FIREFOX_DOH_KEY) as k:
+            val, _ = winreg.QueryValueEx(k, "Enabled")
+            out["Firefox"] = "off" if val == 0 else str(val)
+    except OSError:
+        out["Firefox"] = "(chưa đặt — Firefox tôn trọng canary use-application-dns.net)"
     return out
 
 
 def set_browser_doh_policy(disable: bool) -> list[str]:
-    """Đặt hoặc gỡ chính sách DnsOverHttpsMode='off' cho Chrome và Edge (cần Administrator)."""
+    """Đặt hoặc gỡ chính sách tắt DoH cho Chrome, Edge, Brave và Firefox (cần Administrator)."""
     if os.name != "nt":
         return []
     import winreg
@@ -187,21 +293,49 @@ def set_browser_doh_policy(disable: bool) -> list[str]:
         if disable:
             with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, subkey) as k:
                 winreg.SetValueEx(k, "DnsOverHttpsMode", 0, winreg.REG_SZ, "off")
+                winreg.SetValueEx(k, "BuiltInDnsClientEnabled", 0, winreg.REG_DWORD, 0)
             updated.append(label)
         else:
             try:
                 with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey, 0, winreg.KEY_SET_VALUE) as k:
-                    winreg.DeleteValue(k, "DnsOverHttpsMode")
+                    for val_name in ("DnsOverHttpsMode", "BuiltInDnsClientEnabled"):
+                        try:
+                            winreg.DeleteValue(k, val_name)
+                        except FileNotFoundError:
+                            pass
                 updated.append(label)
             except FileNotFoundError:
                 pass
+    if disable:
+        with winreg.CreateKey(winreg.HKEY_LOCAL_MACHINE, _FIREFOX_DOH_KEY) as k:
+            winreg.SetValueEx(k, "Enabled", 0, winreg.REG_DWORD, 0)
+            winreg.SetValueEx(k, "Locked", 0, winreg.REG_DWORD, 1)
+        updated.append("Firefox")
+    else:
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, _FIREFOX_DOH_KEY, 0, winreg.KEY_SET_VALUE) as k:
+                for val_name in ("Enabled", "Locked"):
+                    try:
+                        winreg.DeleteValue(k, val_name)
+                    except FileNotFoundError:
+                        pass
+            updated.append("Firefox")
+        except FileNotFoundError:
+            pass
     return updated
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("action", choices=["status", "enable", "disable", "disable-doh", "restore-doh"])
+    ap.add_argument(
+        "action",
+        choices=[
+            "status", "enable", "disable", "disable-doh", "restore-doh",
+            "proxy-on", "proxy-off", "safeboot-enable", "safeboot-disable", "wfp-test",
+        ],
+    )
     ap.add_argument("--adapter", action="append", default=None, help="Tên card mạng cụ thể (mặc định: tất cả card đang Up)")
+    ap.add_argument("--proxy-port", type=int, default=8080, help="Cổng HTTP Proxy cục bộ (mặc định: 8080)")
     args = ap.parse_args(argv)
 
     if os.name != "nt":
@@ -254,6 +388,44 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         print("Đã gỡ chính sách DoH cho:", ", ".join(done) if done else "(không có mục nào cần gỡ)")
         return 0
+
+    if args.action == "proxy-on":
+        ok = enable_system_proxy("127.0.0.1", args.proxy_port)
+        print(f"Đã bật System Proxy 127.0.0.1:{args.proxy_port}." if ok else "LỖI: Không bật được System Proxy.")
+        return 0 if ok else 1
+
+    if args.action == "proxy-off":
+        ok = disable_system_proxy()
+        print("Đã tắt System Proxy." if ok else "LỖI: Không tắt được System Proxy.")
+        return 0 if ok else 1
+
+    if args.action == "safeboot-enable":
+        try:
+            set_safeboot_service(True)
+            print("Đã đăng ký OpenGuardKidsAgent trong SafeBoot\\Network (cần Administrator).")
+            return 0
+        except PermissionError:
+            print("LỖI: Cần chạy PowerShell bằng quyền Administrator.")
+            return 1
+
+    if args.action == "safeboot-disable":
+        try:
+            set_safeboot_service(False)
+            print("Đã gỡ OpenGuardKidsAgent khỏi SafeBoot\\Network.")
+            return 0
+        except PermissionError:
+            print("LỖI: Cần chạy PowerShell bằng quyền Administrator.")
+            return 1
+
+    if args.action == "wfp-test":
+        from agent.wfp_filter import WfpDynamicGuard
+        guard = WfpDynamicGuard()
+        ok, msg = guard.start()
+        print("WFP start:", ok, "-", msg)
+        guard.stop()
+        if ok:
+            print("WFP stop: Đã đóng phiên động (nhân Windows tự giải phóng toàn bộ bộ lọc).")
+        return 0 if ok else 1
 
     return 0
 

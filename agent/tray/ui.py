@@ -243,3 +243,48 @@ def show_transparency(app):
     app.bg(lambda: app.client.call("get_rules_changelog", {"limit": 30}), rules)
 
 
+def show_tasks(app):
+    """F1 (CÓ THÌ TỐT): Danh sách nhiệm vụ thưởng giờ do Ba/Mẹ giao."""
+    win = _top(app, "Nhiệm vụ thưởng giờ", 520, 400)
+    tk.Label(win, text="Nhiệm vụ Ba/Mẹ giao cho em", font=BIG).pack(pady=10)
+    info = tk.Label(win, text="Hoàn thành nhiệm vụ để nhận thêm thời gian dùng máy nhé!", font=FONT, wraplength=480)
+    info.pack(pady=2)
+    box = tk.Frame(win)
+    box.pack(fill="both", expand=True, padx=16, pady=10)
+    status = tk.Label(win, text="", font=FONT, fg="#2e7d32", wraplength=480)
+    status.pack(pady=4)
+
+    st_label = {"assigned": "Đang làm", "submitted": "Đã báo xong (chờ Ba/Mẹ duyệt)", "completed": "Đã thưởng giờ!"}
+
+    def render(items):
+        for w in box.winfo_children():
+            w.destroy()
+        if items is None:
+            tk.Label(box, text="Chưa kết nối được với dịch vụ OpenGuard Kids.", font=FONT).pack(pady=10)
+            return
+        if not items:
+            tk.Label(box, text="Hiện chưa có nhiệm vụ nào được giao.", font=FONT).pack(pady=10)
+            return
+        for it in items[:8]:
+            row = tk.Frame(box, bd=1, relief="groove", padx=8, pady=6)
+            row.pack(fill="x", pady=4)
+            txt = f"{it.get('title', '')}  (+{it.get('reward_minutes', 15)} phút) — {st_label.get(it.get('status'), it.get('status'))}"
+            tk.Label(row, text=txt, font=FONT, anchor="w", wraplength=340, justify="left").pack(side="left", fill="x", expand=True)
+            if it.get("status") == "assigned":
+                tid = it["id"]
+                def _done_cb(res, _tid=tid):
+                    if res is None:
+                        status.config(text="Chưa gửi được, em thử lại sau nhé.")
+                    else:
+                        status.config(text="Đã báo Ba/Mẹ rằng em đã hoàn thành! Chờ Ba/Mẹ xác nhận để cộng giờ nhé.")
+                        app.bg(lambda: app.client.call("get_tasks"), render)
+                ttk.Button(
+                    row,
+                    text="Em đã xong!",
+                    command=lambda _tid=tid: app.bg(lambda: app.client.call("submit_task", {"task_id": _tid}), _done_cb),
+                ).pack(side="right", padx=4)
+
+    app.bg(lambda: app.client.call("get_tasks"), render)
+    ttk.Button(win, text="Đóng", command=win.destroy).pack(pady=8)
+
+
