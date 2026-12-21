@@ -30,6 +30,16 @@ class RegisterIn(BaseModel):
 class LoginIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
+    totp_code: str | None = Field(default=None, max_length=12)
+
+
+class TotpVerifyIn(BaseModel):
+    code: str = Field(min_length=6, max_length=12)
+
+
+class TotpDisableIn(BaseModel):
+    password: str = Field(max_length=128)
+    code: str = Field(min_length=6, max_length=12)
 
 
 class ChildIn(BaseModel):

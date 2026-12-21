@@ -11,9 +11,10 @@ from ..db import get_db
 from ..deps import Principal, current_parent
 from ..models import Parent, Session as SessionRow, utcnow
 from ..ratelimit import login_limiter, register_limiter
-from ..schemas import LoginIn, RegisterIn
+from ..schemas import LoginIn, RegisterIn, TotpDisableIn, TotpVerifyIn
 from ..security import (DUMMY_HASH, hash_pw, new_token, sha256,
                         validate_password, verify_pw)
+from ..totp import generate_secret, provisioning_uri, verify_totp
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -62,6 +63,23 @@ def login(body: LoginIn, request: Request, response: Response,
             db.commit()
         raise HTTPException(401, "Sai email hoặc mật khẩu")   # cùng một thông điệp cho cả hai trường hợp
 
+    if p.totp_enabled:
+        code = (body.totp_code or "").strip()
+        if not code:
+            raise HTTPException(
+                401,
+                "Tài khoản đang bật xác thực 2 bước (2FA): hãy nhập mã TOTP 6 số",
+                headers={"X-OGK-2FA-Required": "1"},
+            )
+        if not verify_totp(p.totp_secret, code):
+            p.failed_count += 1
+            if p.failed_count >= MAX_FAILS:
+                p.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+                p.failed_count = 0
+            write_audit(db, request, Principal("parent", p.id), "login_failed", p.id)
+            db.commit()
+            raise HTTPException(401, "Mã xác thực 2 bước (TOTP) không đúng")
+
     p.failed_count = 0
     p.locked_until = None
     raw, csrf = new_token(), new_token(16)
@@ -86,4 +104,49 @@ def logout(request: Request, response: Response,
 @router.get("/me")
 def me(request: Request, who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
     p = db.get(Parent, who.id)
-    return {"id": p.id, "email": p.email, "role": p.role, "csrf": request.state.csrf}
+    return {
+        "id": p.id, "email": p.email, "role": p.role,
+        "csrf": request.state.csrf, "totp_enabled": bool(p.totp_enabled),
+    }
+
+
+@router.post("/2fa/setup")
+def setup_2fa(who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
+    """Khởi tạo khóa bí mật TOTP mới (chưa kích hoạt cho tới khi xác nhận mã 6 số ở /auth/2fa/enable)."""
+    p = db.get(Parent, who.id)
+    secret = generate_secret()
+    p.totp_secret = secret
+    p.totp_enabled = False
+    db.commit()
+    return {"secret": secret, "otpauth_uri": provisioning_uri(p.email, secret)}
+
+
+@router.post("/2fa/enable")
+def enable_2fa(body: TotpVerifyIn, request: Request,
+               who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
+    p = db.get(Parent, who.id)
+    if not p.totp_secret:
+        raise HTTPException(400, "Hãy bấm thiết lập 2FA trước khi xác nhận mã")
+    if not verify_totp(p.totp_secret, body.code):
+        raise HTTPException(422, "Mã xác thực 6 số không đúng hoặc đã hết hạn")
+    p.totp_enabled = True
+    write_audit(db, request, who, "totp_enabled", p.id)
+    db.commit()
+    return {"totp_enabled": True}
+
+
+@router.post("/2fa/disable")
+def disable_2fa(body: TotpDisableIn, request: Request,
+                who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
+    p = db.get(Parent, who.id)
+    if not p.totp_enabled:
+        return {"totp_enabled": False}
+    if not verify_pw(body.password, p.pw_hash):
+        raise HTTPException(403, "Mật khẩu không đúng")
+    if not verify_totp(p.totp_secret, body.code):
+        raise HTTPException(422, "Mã xác thực 6 số không đúng")
+    p.totp_enabled = False
+    p.totp_secret = None
+    write_audit(db, request, who, "totp_disabled", p.id)
+    db.commit()
+    return {"totp_enabled": False}

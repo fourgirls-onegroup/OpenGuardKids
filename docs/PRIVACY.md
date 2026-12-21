@@ -23,6 +23,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 |---|---|---|---|---|---|
 | `parent.email` | Server (`parent`) | Đăng nhập, định danh phụ huynh và xác thực gỡ cài đặt hợp pháp | Tới khi xóa tài khoản | Phụ huynh sở hữu, Admin | Không chia sẻ ra ngoài |
 | `parent.pw_hash` | Server (`parent`) | Xác thực mật khẩu phụ huynh | Tới khi xóa tài khoản | Không ai đọc được | Băm **Argon2id** |
+| `parent.totp_secret`, `parent.totp_enabled` | Server (`parent`) | Xác thực 2 yếu tố TOTP (RFC 6238 — điểm cộng F5) | Tới khi tắt 2FA hoặc xóa tài khoản | Chỉ máy chủ xác thực | `totp_secret` mã hóa **AES-GCM** |
 | `session.token_hash`, `session.csrf` | Server (`session`) | Duy trì phiên đăng nhập 12 giờ và chống CSRF | 12 giờ (tự xóa khi hết hạn/đăng xuất) | Chỉ máy chủ xác thực | `token_hash` (SHA-256), `csrf` mã hóa **AES-GCM**; cookie `HttpOnly, Secure, SameSite=Lax` |
 | `child.display_name`, `child.birth_year` | Server (`child`) | Hiển thị tên bé trên Dashboard và áp mặc định độ tuổi (6–11) | Tới khi phụ huynh xóa hồ sơ bé | Phụ huynh sở hữu | `display_name` mã hóa **AES-GCM** |
 | `device.name`, `device.fingerprint_hash` | Server (`device`) | Nhận diện máy tính của bé khi ghép đôi và hiển thị trạng thái | Tới khi gỡ thiết bị | Phụ huynh sở hữu | `name` mã hóa **AES-GCM**; `fingerprint` băm SHA-256 |

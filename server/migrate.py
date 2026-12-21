@@ -19,6 +19,11 @@ _CHILD_REQUEST_MIGRATIONS = [
     ("decided_at", "ALTER TABLE child_request ADD COLUMN decided_at DATETIME"),
 ]
 
+_PARENT_MIGRATIONS = [
+    ("totp_secret", "ALTER TABLE parent ADD COLUMN totp_secret TEXT"),
+    ("totp_enabled", "ALTER TABLE parent ADD COLUMN totp_enabled BOOLEAN NOT NULL DEFAULT 0"),
+]
+
 
 def migrate(target_engine=None) -> list[str]:
     """Khởi tạo các bảng còn thiếu, trigger và các cột bổ sung cho DB hiện có."""
@@ -38,6 +43,11 @@ def migrate(target_engine=None) -> list[str]:
             "CREATE UNIQUE INDEX IF NOT EXISTS uq_child_request_device_client "
             "ON child_request(device_id, client_uid)"
         ))
+        p_cols = {row[1] for row in conn.execute(text("PRAGMA table_info(parent)"))}
+        for col, ddl in _PARENT_MIGRATIONS:
+            if col not in p_cols:
+                conn.execute(text(ddl))
+                applied.append(f"parent.{col}")
     return applied
 
 

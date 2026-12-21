@@ -22,6 +22,8 @@ class Parent(Base):
     role: Mapped[str] = mapped_column(default="parent")        # parent | admin
     failed_count: Mapped[int] = mapped_column(default=0)
     locked_until: Mapped[datetime | None]
+    totp_secret: Mapped[str | None] = mapped_column(EncStr, nullable=True)
+    totp_enabled: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
 
 class Session(Base):

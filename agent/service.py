@@ -150,6 +150,8 @@ if __name__ == "__main__":
                         help="Bật HTTP/HTTPS Filtering Proxy cục bộ (lọc đường dẫn, chặn IP trực tiếp, trang chặn NT4)")
         ap.add_argument("--http-proxy-port", type=int, default=8080,
                         help="Cổng HTTP/HTTPS Proxy cục bộ (mặc định: 8080)")
+        ap.add_argument("--blocked-paths", default=None,
+                        help="Danh sách đường dẫn HTTP cần chặn, phân tách dấu phẩy (vd: example.com/games,/bad)")
         ap.add_argument("--tray-auto-restart", action="store_true",
                         help="Tự động khởi chạy lại Tray UI nếu bị đóng giữa chừng (NT1/M3)")
         ap.add_argument("--lock-mode", choices=["log", "wts"], default=None,
@@ -166,6 +168,8 @@ if __name__ == "__main__":
         if dbg_args.http_proxy:
             os.environ["OGK_HTTP_PROXY"] = "1"
             os.environ["OGK_HTTP_PROXY_PORT"] = str(dbg_args.http_proxy_port)
+        if dbg_args.blocked_paths:
+            os.environ["OGK_BLOCKED_PATHS"] = dbg_args.blocked_paths
         if dbg_args.tray_auto_restart:
             os.environ["OGK_TRAY_AUTO_RESTART"] = "1"
 

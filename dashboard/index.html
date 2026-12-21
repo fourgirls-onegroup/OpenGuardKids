@@ -110,6 +110,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <p class="sub" id="authSub">Dùng tài khoản đã đăng ký trên máy chủ (hoặc bấm Đăng ký mới để tạo tài khoản riêng chưa có dữ liệu mẫu).</p>
   <div class="row"><input id="email" type="email" placeholder="Email" autocomplete="username" style="width:100%"></div>
   <div class="row"><input id="password" type="password" placeholder="Mật khẩu" autocomplete="current-password" style="width:100%"></div>
+  <div class="row" id="totpRow" hidden><input id="totpCode" placeholder="Mã xác thực 2 bước (6 số TOTP)" inputmode="numeric" maxlength="6" autocomplete="one-time-code" style="width:100%"></div>
   <div class="row"><button class="pri" id="loginBtn">Đăng nhập</button><button type="button" class="lnk" id="authToggle">Chưa có tài khoản? Đăng ký mới</button></div>
   <div class="row" style="margin-top:4px"><span id="loginErr" style="color:var(--warn)"></span></div>
 </section>
@@ -240,7 +241,18 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <div class="row"><input id="chName" placeholder="Tên bé" maxlength="50"><input id="chYear" type="number" placeholder="Năm sinh" style="width:110px"><button class="pri" id="chAdd">Thêm bé</button></div></div>
   <div class="edit"><h3 style="margin:22px 0 6px;font-size:1.1rem">Thêm máy mới</h3>
   <p class="sub">Mã ghép đôi gồm 8 ký tự, dùng một lần, hết hạn sau 10 phút. Mã chỉ hiện một lần. Việc này ghi nhận sự đồng ý của cha mẹ theo Nghị định 13/2023.</p>
-  <div class="row"><button class="pri" id="pair">Tạo mã ghép đôi</button><span class="code" id="pairCode"></span><span id="pairLeft" class="sub" style="margin:0"></span></div></div></div></div></section>
+  <div class="row"><button class="pri" id="pair">Tạo mã ghép đôi</button><span class="code" id="pairCode"></span><span id="pairLeft" class="sub" style="margin:0"></span></div></div>
+  <div class="edit" style="margin-top:26px;padding-top:18px;border-top:1px solid var(--line)">
+    <h3 style="margin:0 0 6px;font-size:1.1rem">Bảo mật 2 bước (TOTP 2FA — F5) <span id="t2Badge" class="tag">Chưa bật</span></h3>
+    <p class="sub">Bảo vệ tài khoản phụ huynh bằng mã 6 số từ Google Authenticator / Microsoft Authenticator (RFC 6238).</p>
+    <div id="t2OffBox" class="row"><button class="pri" id="t2SetupBtn">Thiết lập 2FA</button></div>
+    <div id="t2SetupBox" class="note" hidden>
+      <p style="margin:0 0 6px">Nhập khóa bí mật sau vào ứng dụng Authenticator: <b id="t2Secret" style="font-family:Consolas,monospace;letter-spacing:.08em"></b></p>
+      <p class="sub" style="margin:0 0 8px;word-break:break-all">URI: <code id="t2Uri"></code></p>
+      <div class="row"><input id="t2EnableCode" placeholder="Nhập mã 6 số để kích hoạt" maxlength="6" style="width:220px"><button class="pri" id="t2EnableBtn">Kích hoạt 2FA</button></div>
+    </div>
+    <div id="t2OnBox" class="row" hidden><input type="password" id="t2DisPw" placeholder="Mật khẩu phụ huynh"><input id="t2DisCode" placeholder="Mã 6 số hiện tại" maxlength="6" style="width:160px"><button class="bad" id="t2DisableBtn">Tắt 2FA</button></div>
+  </div></div></div></section>
 
 <section id="p-audit" hidden><div class="card"><div class="ch"><div><h3>Nhật ký thay đổi</h3><p>Ai đổi gì, lúc nào, từ địa chỉ IP nào. Bé cũng xem được nhật ký này.</p></div></div><div class="cb">
   <div class="tw"><table><thead><tr><th>Lúc</th><th>Người đổi</th><th>IP</th><th>Nội dung</th><th>Trước</th><th>Sau</th></tr></thead><tbody id="auditList"></tbody></table></div></div></div></section>
@@ -283,10 +295,13 @@ function viErr(m){
 async function api(method,url,body){
   const h={'Content-Type':'application/json'};if(method!=='GET'&&csrf)h['X-CSRF-Token']=csrf;
   const r=await fetch(url,{method,credentials:'same-origin',headers:h,body:body?JSON.stringify(body):undefined});
-  if(r.status===401){showLogin();throw new Error('Cần đăng nhập lại')}
+  if(r.status===401&&url!=='/auth/login'){showLogin();throw new Error('Cần đăng nhập lại')}
   if(r.status===204)return null;
   const d=await r.json().catch(()=>({}));
-  if(!r.ok){const det=d.detail;throw new Error(typeof det==='string'?viErr(det):(Array.isArray(det)?det.map(x=>viErr(x.msg)).join('; '):'Lỗi '+r.status))}
+  if(!r.ok){
+    if(r.headers.get('x-ogk-2fa-required')==='1')$('totpRow').hidden=false;
+    const det=d.detail;throw new Error(typeof det==='string'?viErr(det):(Array.isArray(det)?det.map(x=>viErr(x.msg)).join('; '):'Lỗi '+r.status));
+  }
   return d;
 }
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message)}};
@@ -301,6 +316,7 @@ function setAuthMode(m){
   $('authToggle').textContent=reg?'Đã có tài khoản? Quay lại đăng nhập':'Chưa có tài khoản? Đăng ký mới';
   $('password').placeholder=reg?'Mật khẩu (tối thiểu 10 ký tự)':'Mật khẩu';
   $('password').autocomplete=reg?'new-password':'current-password';
+  $('totpRow').hidden=true;$('totpCode').value='';
   $('loginErr').textContent='';
 }
 $('authToggle').onclick=()=>setAuthMode(authMode==='login'?'register':'login');
@@ -334,14 +350,35 @@ $('loginBtn').onclick=async()=>{
       if(password.length<10){$('loginErr').textContent='Mật khẩu tối thiểu 10 ký tự';return}
       await api('POST','/auth/register',{email,password});
     }
-    const d=await api('POST','/auth/login',{email,password});
+    const payload={email,password};
+    const tc=$('totpCode').value.trim();if(tc)payload.totp_code=tc;
+    const d=await api('POST','/auth/login',payload);
     csrf=d.csrf;try{sessionStorage.setItem('ogk_csrf',csrf)}catch(e){}
-    $('password').value='';$('loginErr').textContent='';setAuthMode('login');await start()}
+    $('password').value='';$('totpCode').value='';$('totpRow').hidden=true;$('loginErr').textContent='';setAuthMode('login');await start()}
   catch(e){$('loginErr').textContent=e.message}};
 $('password').onkeydown=e=>{if(e.key==='Enter')$('loginBtn').click()};
+$('totpCode').onkeydown=e=>{if(e.key==='Enter')$('loginBtn').click()};
 $('logout').onclick=guard(async()=>{await api('POST','/auth/logout');csrf=null;try{sessionStorage.removeItem('ogk_csrf')}catch(e){}resetView();showLogin()});
+function sync2faUI(on){
+  $('t2Badge').textContent=on?'Đã bật':'Chưa bật';$('t2Badge').className='tag'+(on?' done':'');
+  $('t2OffBox').hidden=on;$('t2OnBox').hidden=!on;if(on)$('t2SetupBox').hidden=true;
+}
+$('t2SetupBtn').onclick=guard(async()=>{
+  const r=await api('POST','/auth/2fa/setup');
+  $('t2Secret').textContent=r.secret;$('t2Uri').textContent=r.otpauth_uri;$('t2SetupBox').hidden=false;
+  toast('Đã tạo khóa 2FA. Hãy nhập mã 6 số để kích hoạt.');
+});
+$('t2EnableBtn').onclick=guard(async()=>{
+  const code=$('t2EnableCode').value.trim();if(code.length<6)return toast('Hãy nhập đủ 6 chữ số TOTP');
+  await api('POST','/auth/2fa/enable',{code});$('t2EnableCode').value='';sync2faUI(true);toast('Đã bật xác thực 2 bước (TOTP 2FA)');
+});
+$('t2DisableBtn').onclick=guard(async()=>{
+  const password=$('t2DisPw').value,code=$('t2DisCode').value.trim();
+  if(!password||code.length<6)return toast('Hãy nhập mật khẩu và mã 6 số hiện tại');
+  await api('POST','/auth/2fa/disable',{password,code});$('t2DisPw').value='';$('t2DisCode').value='';sync2faUI(false);toast('Đã tắt xác thực 2 bước (2FA)');
+});
 async function start(){
-  const me=await api('GET','/auth/me');$('me').textContent=me.email.slice(0,2).toUpperCase();
+  const me=await api('GET','/auth/me');$('me').textContent=me.email.slice(0,2).toUpperCase();sync2faUI(Boolean(me.totp_enabled));
   if(me.csrf){csrf=me.csrf;try{sessionStorage.setItem('ogk_csrf',csrf)}catch(e){}}
   if(!csrf){showLogin();$('loginErr').textContent='Hãy đăng nhập lại để tiếp tục';return}
   $('login').hidden=true;$('app').hidden=false;

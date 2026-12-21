@@ -1,0 +1,44 @@
+{
+  "environment": "Python 3.14.0 · Windows 10 (AMD64)",
+  "samples": 30,
+  "dns_without_agent": {
+    "samples": 30,
+    "p50_ms": 2.621,
+    "p95_ms": 7.828,
+    "max_ms": 23.838,
+    "mean_ms": 3.677
+  },
+  "dns_with_agent_allow": {
+    "samples": 30,
+    "p50_ms": 4.529,
+    "p95_ms": 14.025,
+    "max_ms": 14.619,
+    "mean_ms": 6.113
+  },
+  "dns_with_agent_block": {
+    "samples": 30,
+    "p50_ms": 2.479,
+    "p95_ms": 8.281,
+    "max_ms": 8.915,
+    "mean_ms": 3.293
+  },
+  "policy_apply_local": {
+    "samples": 30,
+    "p50_ms": 0.011,
+    "p95_ms": 0.02,
+    "max_ms": 0.055,
+    "mean_ms": 0.013
+  },
+  "policy_apply_e2e": {
+    "samples": 30,
+    "p50_ms": 113.361,
+    "p95_ms": 148.956,
+    "max_ms": 161.198,
+    "mean_ms": 109.147
+  },
+  "cpu_idle_percent": 0.0,
+  "cpu_peak_percent": 99.6,
+  "process_cpu_percent": 99.6,
+  "process_rss_idle_mb": 26.59,
+  "process_rss_peak_mb": 94.24
+}
