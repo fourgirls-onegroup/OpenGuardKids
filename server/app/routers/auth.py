@@ -111,11 +111,17 @@ def me(request: Request, who: Principal = Depends(current_parent), db: Session =
 
 
 @router.post("/2fa/setup")
-def setup_2fa(who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
-    """Khởi tạo khóa bí mật TOTP mới (chưa kích hoạt cho tới khi xác nhận mã 6 số ở /auth/2fa/enable)."""
+def setup_2fa(request: Request, who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
+    """Khởi tạo khóa bí mật TOTP mới (chỉ cho phép khi 2FA chưa bật; chống vô hiệu hóa 2FA không cần mật khẩu)."""
     p = db.get(Parent, who.id)
+    if p.totp_enabled:
+        raise HTTPException(
+            409,
+            "Xác thực 2 bước (2FA) đang được bật. Hãy tắt 2FA bằng mật khẩu và mã 6 số trước khi thiết lập lại",
+        )
     secret = generate_secret()
     p.totp_secret = secret
+    write_audit(db, request, who, "totp_setup", p.id)
     p.totp_enabled = False
     db.commit()
     return {"secret": secret, "otpauth_uri": provisioning_uri(p.email, secret)}

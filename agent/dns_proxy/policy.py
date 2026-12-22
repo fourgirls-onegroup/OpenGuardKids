@@ -58,7 +58,6 @@ class PolicySnapshot:
             domain_rules = {str(k).strip().lower().rstrip("."): v for k, v in model.domain_rules.items()}
             raw_actions = {getattr(k, "value", str(k)): getattr(v, "value", str(v))
                            for k, v in model.category_actions.items()}
-            # Server's default_policy() uses 'budget' for Category.games (enforced by AppController).
             # At the DNS layer, 'budget' categories remain allowed unless overridden by domain_rules.
             category_actions = {k: ("allow" if v == "budget" else v) for k, v in raw_actions.items()}
             base = current or cls()
@@ -171,6 +170,10 @@ class PolicyManager:
             if self.snapshot.expiry_mode == "fail_open":
                 return "open"
             if self.snapshot.expiry_mode == "fail_closed_limited":
+                # Chỉ học tập và miễn chặn khi hết hạn, vẫn tôn trọng luật chặn cụ thể.
+                if any(category == "education" and (domain == host or domain.endswith("." + host))
+                       for host, category in self.snapshot.domain_categories.items()):
+                    return "normal"
                 rules = self.snapshot.allowed_domains + self.snapshot.exempt_domains
                 if any(domain == rule or domain.endswith("." + rule) for rule in rules):
                     return "normal"

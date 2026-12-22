@@ -31,7 +31,7 @@ def test_parent_2fa_setup_enable_login_and_disable(new_client):
     me0 = c.get("/auth/me").json()
     assert me0["totp_enabled"] is False
 
-    # Setup 2FA -> nhận secret + otpauth_uri
+    # Setup 2FA -> nhận secret + otpauth_uri và ghi audit totp_setup
     setup = c.post("/auth/2fa/setup", headers=hdr)
     assert setup.status_code == 200
     secret = setup.json()["secret"]
@@ -44,6 +44,11 @@ def test_parent_2fa_setup_enable_login_and_disable(new_client):
     # Nhập đúng mã -> bật thành công
     en = c.post("/auth/2fa/enable", json={"code": totp_at(secret)}, headers=hdr)
     assert en.status_code == 200 and en.json()["totp_enabled"] is True
+    assert c.get("/auth/me").json()["totp_enabled"] is True
+
+    # Chống lỗi bảo mật: khi 2FA đang bật, gọi /auth/2fa/setup PHẢI bị từ chối (409) và KHÔNG được tắt 2FA
+    r_reset = c.post("/auth/2fa/setup", headers=hdr)
+    assert r_reset.status_code == 409
     assert c.get("/auth/me").json()["totp_enabled"] is True
 
     # Đăng xuất và thử đăng nhập lại

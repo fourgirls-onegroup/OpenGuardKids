@@ -268,6 +268,12 @@ class SQLiteStore:
                     conn.execute("DELETE FROM dns_cache WHERE cache_key IN "
                                  "(SELECT cache_key FROM dns_cache ORDER BY expires_at LIMIT ?)", (excess,))
 
+    def clear_activity(self) -> None:
+        """Xóa cả hàng đợi cũ và các mục đã giao trong cùng giao dịch."""
+        with self._tx() as conn:
+            conn.execute("DELETE FROM dns_cache")
+            conn.execute("DELETE FROM offline_events")
+
     def clear_cache(self) -> int:
         with self._tx() as conn:
             return conn.execute("DELETE FROM dns_cache").rowcount

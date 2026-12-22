@@ -1,7 +1,7 @@
 # PHỤ LỤC KỸ THUẬT HỆ THỐNG VÀ MẠNG (M1 – M6)
 **Đồ án:** OpenGuard Kids — Ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em
 **Triết lý:** *"Công cụ đồng hành, không phải phần mềm theo dõi lén"* (NT1 – NT6 · Nghị định 13/2023/NĐ-CP)
-**Cập nhật:** 21/12/2026 08:58 (UTC+7) · **Môi trường đo:** Python 3.14.0 · Windows 10 (AMD64)
+**Cập nhật:** 22/12/2026 21:52 (UTC+7) · **Môi trường đo:** Python 3.14.0 · Windows 10 (AMD64) · 8 logical CPUs
 
 ---
 
@@ -49,7 +49,7 @@
 | Phương án | Độ chính xác | Khả năng chặn HTTPS | Chi phí hiện thực | Khả năng bị vượt | Ảnh hưởng hiệu năng |
 |---|---|---|---|---|---|
 | **1. Tệp `hosts`** | Thấp (chỉ khớp tên miền chính xác, không hỗ trợ wildcard/subdomain) | Có (ở mức tên miền chính xác) | Rất thấp | Cao (chỉ cần đổi subdomain, bật DoH, hoặc truy cập IP) | Rất thấp (nhưng tệp lớn làm chậm DNS Client) |
-| **2. DNS Proxy cục bộ (`127.0.0.1:53`)** | Khá cao (hỗ trợ wildcard tên miền con, 6 nhóm nội dung, SafeSearch CNAME) | Có (không cần giải mã TLS, giữ nguyên quyền riêng tư NT2) | Trung bình (`dnslib` + SQLite cache) | Trung bình nếu đứng một mình (đổi DNS `8.8.8.8`, DoH, DoT, VPN, IP trực tiếp) | Rất thấp (+1.9 ms ở p50, trả NXDOMAIN nhanh hơn upstream) |
+| **2. DNS Proxy cục bộ (`127.0.0.1:53`)** | Khá cao (hỗ trợ wildcard tên miền con, 6 nhóm nội dung, SafeSearch CNAME) | Có (không cần giải mã TLS, giữ nguyên quyền riêng tư NT2) | Trung bình (`dnslib` + SQLite cache) | Trung bình nếu đứng một mình (đổi DNS `8.8.8.8`, DoH, DoT, VPN, IP trực tiếp) | Rất thấp (+4.05 ms ở p50, trả NXDOMAIN ngay tại cục bộ) |
 | **3. Proxy HTTP(S) cục bộ (`127.0.0.1:8080`)** | Rất cao (lọc được đường dẫn HTTP, chặn IP trực tiếp, kiểm tra SNI HTTPS, trả trang HTML NT4) | Có (qua `CONNECT` + SNI mà không cần MITM; không cần cài CA giả) | Trung bình – Cao | Trung bình nếu ứng dụng bỏ qua System Proxy (cần kết hợp Policy/WFP) | Thấp – Trung bình (chuyển tiếp TCP qua loopback) |
 | **4. Bộ lọc WFP (`fwpuclnt.dll`)** | Cao ở tầng IP/Cổng/AppID (không đọc trực tiếp tên miền/đường dẫn HTTP) | Chặn được theo IP/Cổng (DoH IP cứng, DoT 853, cổng VPN) | Cao (API C Win32/WFP, cần quyền Admin/SYSTEM) | Rất thấp với Standard User (chạy ở tầng nhân Windows) | Rất thấp (xử lý trực tiếp trong kernel ALE) |
 
@@ -80,19 +80,26 @@ OpenGuard Kids chọn **DNS Proxy cục bộ làm phương án chính** (đáp �
 - Công cụ: `python agent\scripts\benchmark_m4.py --samples 30 --json docs\m4_benchmark_results.json`
 - **Độ trễ DNS:** Đo vòng lặp 30 truy vấn UDP liên tiếp tới upstream cục bộ (tắt cache để đo độ trễ xử lý thuần của bộ lọc) so sánh giữa truy vấn trực tiếp (không có agent) và đi qua `DNSProxyServer` (cả trường hợp cho phép `NOERROR` và bị chặn `NXDOMAIN`).
 - **Độ trễ áp dụng chính sách end-to-end:** Đo 30 lần thay đổi chính sách hoàn chỉnh từ `PUT /policy/children/{id}` trên FastAPI Server → ghi SQLite → ký HMAC-SHA256 → Agent gọi `GET /policy` → xác minh chữ ký & chống hạ phiên bản → nạp vào `DomainFilter` của DNS Proxy và xác nhận tên miền mới bị chặn ngay lập tức.
-- **CPU & RAM:** Đo bằng `psutil.Process` trong trạng thái rảnh (idle) và trạng thái tải cao điểm (burst truy vấn + cập nhật chính sách).
+- **CPU & RAM (≥ 30 mẫu mỗi trạng thái):** Đo bằng `psutil.Process` chuẩn hóa theo số luồng CPU (thang 0–100% giống Windows Task Manager) trên tiến trình Agent DNS Proxy độc lập (trước khi nạp FastAPI Server) gồm 30 mẫu lúc rảnh (idle, chu kỳ 50 ms) và 30 mẫu lúc cao điểm (peak burst: truy vấn DNS liên tiếp + cập nhật chính sách cục bộ).
 
-### 4.2. Bảng kết quả thực đo
+### 4.2. Bảng kết quả thực đo độ trễ (ms)
 
 | Hạng mục đo | Số mẫu | p50 (ms) | p95 (ms) | Max (ms) | Mean (ms) | Đánh giá so với yêu cầu |
 |---|---:|---:|---:|---:|---:|---|
-| DNS không có Agent (baseline) | 30 | 2.621 | 7.828 | 23.838 | 3.677 | Mốc đối chiếu |
-| DNS qua Agent — Cho phép (`NOERROR`) | 30 | 4.529 | 14.025 | 14.619 | 6.113 | Phụ trội chỉ +1.91 ms ở p50 |
-| DNS qua Agent — Bị chặn (`NXDOMAIN`) | 30 | 2.479 | 8.281 | 8.915 | 3.293 | Trả tức thì từ bộ nhớ cục bộ |
-| Nạp chính sách cục bộ (`replace_policy`) | 30 | 0.011 | 0.020 | 0.055 | 0.013 | Dưới 0.1 ms |
-| **Áp dụng chính sách end-to-end (Server → Agent)** | **30** | **113.361** | **148.956** | **161.198** | **109.147** | **Đạt vượt mức yêu cầu ≤ 60.000 ms (60s)** |
+| DNS không có Agent (baseline) | 30 | 0.852 | 1.043 | 16.306 | 1.381 | Mốc đối chiếu |
+| DNS qua Agent — Cho phép (`NOERROR`) | 30 | 4.906 | 6.073 | 6.271 | 5.015 | Phụ trội chỉ +4.05 ms ở p50 |
+| DNS qua Agent — Bị chặn (`NXDOMAIN`) | 30 | 2.861 | 3.233 | 3.244 | 2.894 | Trả tức thì từ bộ nhớ cục bộ |
+| Nạp chính sách cục bộ (`replace_policy`) | 30 | 0.063 | 0.071 | 51.762 | 1.786 | Dưới 0.1 ms |
+| **Áp dụng chính sách end-to-end (Server → Agent)** | **30** | **42.087** | **64.356** | **94.588** | **46.100** | **Đạt vượt mức yêu cầu ≤ 60.000 ms (60s)** |
 
-- **Tài nguyên tiến trình:** CPU lúc rảnh = **0.0%** · CPU lúc cao điểm burst = **99.6%** · RAM (RSS) lúc rảnh = **26.59 MiB** → lúc cao điểm (kèm cả Server test in-process) = **94.24 MiB**.
+### 4.3. Bảng kết quả thực đo CPU & RAM của Agent (30 mẫu mỗi phép đo)
+
+| Tài nguyên tiến trình Agent | Số mẫu | p50 | p95 | Max | Mean |
+|---|---:|---:|---:|---:|---:|
+| CPU lúc rảnh (idle, thang 0–100%) | 30 | 0.00% | 0.00% | 0.00% | 0.00% |
+| CPU lúc cao điểm (peak burst, thang 0–100%) | 30 | 14.04% | 21.39% | 21.68% | 12.79% |
+| RAM (RSS) lúc rảnh (idle) | 30 | 26.80 MiB | 26.80 MiB | 26.80 MiB | 26.80 MiB |
+| RAM (RSS) lúc cao điểm (peak burst) | 30 | 26.84 MiB | 26.86 MiB | 26.86 MiB | 26.84 MiB |
 
 ---
 

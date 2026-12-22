@@ -37,6 +37,9 @@ class AgentApi:
     def get_usage_today(self) -> list:  # [{"subject": "youtube.com", "kind": "domain", "seconds": 600}]
         raise NotImplementedError
 
+    def get_report_summary(self) -> dict:  # NT5: daily, weekly, blocks, top_apps(10), top_domains(10)
+        return {}
+
     def get_block_reason(self) -> Optional[dict]:  # {"subject","rule_id","set_by","set_at","reason"}
         raise NotImplementedError
 
@@ -124,6 +127,7 @@ class IpcCore:
         self.handlers: Dict[str, Callable[[dict], Any]] = {
             "get_status": lambda p: self.api.get_status(),
             "get_usage_today": lambda p: self.api.get_usage_today(),
+            "get_report_summary": lambda p: self.api.get_report_summary(),
             "get_block_reason": lambda p: self.api.get_block_reason(),
             "get_rules_changelog": lambda p: self.api.get_rules_changelog(int(p.get("limit", 50))),
             "get_collected_fields": lambda p: self.api.get_collected_fields(),

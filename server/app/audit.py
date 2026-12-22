@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from .deps import Principal
 from .models import AuditLog
 
-SENSITIVE_EXACT = {"password", "secret", "token", "csrf", "pw_hash", "device_key", "code"}
+SENSITIVE_EXACT = {"password", "secret", "token", "csrf", "pw_hash", "device_key", "code", "display_name", "device_name", "birth_year", "note", "reply", "subject"}
 SENSITIVE_SUFFIX = ("_password", "_secret", "_token", "_key", "_hash")
 
 def _is_sensitive(name: str) -> bool:

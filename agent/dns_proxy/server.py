@@ -185,6 +185,7 @@ class DNSProxyServer:
         self.policy_id_provider = policy_id_provider
         self.expiry_action = expiry_action
         self.on_event = on_event
+        self.queue_block_events = True
         self.cache = DNSCache(store, config.cache_min_ttl, config.cache_max_ttl) if store and config.cache_enabled else None
         self.doh_detector = DoHDetector(config.doh_endpoints, config.canary_domain, config.browser_canary_domains)
         self.stats = ProxyStats()
@@ -270,6 +271,12 @@ class DNSProxyServer:
         return truncate_for_udp(request, packed) if udp else packed
 
     def _answer(self, request: DNSRecord, qname: str, qtype: str) -> bytes:
+        expiry = self.expiry_action(qname) if self.expiry_action else "normal"
+        if expiry == "paused":
+            try:
+                return self._forward(request).pack()
+            except _RECOVERABLE_UPSTREAM:
+                return _error_response(request, RCODE_SERVFAIL)
         if self.doh_detector.is_canary(qname):
             self.stats.incr("canary_hits")
             logger.warning("DNS canary queried: %s", qname)
@@ -280,7 +287,6 @@ class DNSProxyServer:
             self.stats.incr("browser_canary_hits")   # Firefox asks this at start-up; NXDOMAIN tells it to keep DoH off
             return _error_response(request, RCODE_NXDOMAIN)
 
-        expiry = self.expiry_action(qname) if self.expiry_action else "normal"
         if expiry == "deny":
             self._record_block(qname, qtype, "policy_expired")
             return _error_response(request, RCODE_NXDOMAIN)
@@ -290,7 +296,7 @@ class DNSProxyServer:
             self.stats.incr("blocked")
             if is_doh:
                 self.stats.incr("doh_endpoint_blocked")
-            logger.info("Blocked DNS query: %s (%s), reason=%s", qname, qtype, reason)
+            logger.info("Blocked DNS query (%s), reason=%s", qtype, reason)
             self._record_block(qname, qtype, reason)
             return _error_response(request, RCODE_NXDOMAIN)
 
@@ -394,7 +400,7 @@ class DNSProxyServer:
                     self._recent_events = {k: v for k, v in self._recent_events.items() if now - v < window}
         self._emit_callback(EventType.blocked_domain.value, subject, 0,
                             {"reason": reason, "qname": qname, "qtype": qtype})
-        if not self.store:
+        if not self.store or not self.queue_block_events:
             return
         payload = {"child_id": self.child_id, "subject": subject, "duration_sec": 0,
                    "details": {"reason": reason, "qtype": qtype}}

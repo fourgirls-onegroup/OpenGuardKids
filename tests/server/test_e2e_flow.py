@@ -234,8 +234,8 @@ def test_t6_dns_proxy_full_integration(rig_factory):
     rig = rig_factory(dns_resolver=StaticResolver(records))
     dns_port = rig.dns.proxy.address[1]
 
-    # 1. Chính sách mặc định (có Category.games='budget') được nạp sạch vào DNS Proxy
-    assert rig.dns.domain_filter.category_policy.get("games") == "allow"
+    # 1. Chính sách DNS mặc định chặn trò chơi, tách biệt ngân sách ứng dụng.
+    assert rig.dns.domain_filter.category_policy.get("games") == "block"
 
     # 2. Phụ huynh chặn blocked-test.example -> chặn cả tên miền con, giải thích NT4 và đồng bộ lên báo cáo
     v = rig.put_policy(

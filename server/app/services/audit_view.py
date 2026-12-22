@@ -9,7 +9,7 @@ CHILD_VISIBLE = {"policy_update", "policy_reset", "command_create",
                  "task_created", "task_submitted", "task_completed", "task_cancelled"}
 PARENT_ONLY = {"child_created", "code_created", "clock_skew",
                "refresh_reuse_detected", "data_delete_denied", "device_uninstall_denied",
-               "tray_hidden", "bypass_detected", "totp_enabled", "totp_disabled"}
+               "tray_hidden", "bypass_detected", "totp_setup", "totp_enabled", "totp_disabled"}
 
 POLICY_LABELS = [
     ("schedule", "Lịch cho phép dùng máy thay đổi"),
@@ -88,6 +88,8 @@ def summarize(action: str, old, new) -> str:
     if action == "bypass_detected":
         alerts = (new or {}).get("alerts") or []
         return "Phát hiện dấu hiệu vượt rào: " + ", ".join(str(a) for a in alerts[:5])
+    if action == "totp_setup":
+        return "Khởi tạo khóa xác thực 2 bước (TOTP 2FA)"
     if action == "totp_enabled":
         return "Đã bật xác thực 2 bước (TOTP 2FA)"
     if action == "totp_disabled":

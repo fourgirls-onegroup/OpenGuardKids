@@ -15,10 +15,21 @@ PARENT_SET = {"outside_schedule", "quota_exceeded", "remote_lock"}
 
 
 def _safe(s: str) -> str:
-    out = (s or "").strip().lower()
-    for ch in "/?#:@ ":
-        out = out.replace(ch, "_")
-    return out[:253] or "unknown"
+    from pathlib import PureWindowsPath
+    from urllib.parse import urlsplit
+    from agent.dns_proxy.filter import registrable_domain
+
+    raw = (s or "").strip().lower()
+    if raw.endswith(".exe") and "://" not in raw and not any(c in raw for c in "?#@"):
+        name = PureWindowsPath(raw).name
+        return name[:253] if ":" not in name else "unknown"
+    try:
+        host = urlsplit(raw if "://" in raw else "//" + raw).hostname
+        if host and not any(c.isspace() or c in "\\:%" for c in host):
+            return registrable_domain(host.encode("idna").decode())[:253] or "unknown"
+    except (ValueError, UnicodeError):
+        pass
+    return "unknown"
 
 
 class RequestBook:
@@ -35,6 +46,31 @@ class RequestBook:
             self._d = json.loads(self._path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
+        self.prune()
+
+    def prune(self):
+        with self._lock:
+            now = time.time()
+            rows = self._d["items"]
+            changed = False
+            for key, row in list(rows.items()):
+                if "queued_at" not in row:
+                    row["queued_at"] = self._path.stat().st_mtime
+                    changed = True
+                if now - row["queued_at"] >= 90 * 86400:
+                    del rows[key]
+                    changed = True
+            if changed:
+                self._save()
+
+    def tasks(self) -> set[int]:
+        with self._lock:
+            return set(self._d.get("tasks", []))
+
+    def save_tasks(self, tasks) -> None:
+        with self._lock:
+            self._d["tasks"] = sorted(tasks)
+            self._save()
 
     def _save(self):
         tmp = self._path.with_name(self._path.name + ".tmp")
@@ -47,7 +83,7 @@ class RequestBook:
             self._d["seq"] += 1
             lid = f"L{self._d['seq']}"
             self._d["items"][lid] = {
-                "local_id": lid, "kind": kind, "payload": payload,
+                "queued_at": time.time(), "local_id": lid, "kind": kind, "payload": payload,
                 "client_uid": f"{self._dev[:12]}-req-{self._d['seq']}",
                 "server_id": None, "status": "pending", "reply": ""}
             for k in list(self._d["items"])[:-self.KEEP]:
@@ -88,6 +124,7 @@ class RequestBook:
     def clear(self) -> None:
         with self._lock:
             self._d["items"] = {}
+            self._d["tasks"] = []
             self._save()
 
 
@@ -119,7 +156,7 @@ class CoreApi(AgentApi):
         self._last_ping = mono()               # cho Tray một khoảng để khởi động
         self.hub = None
         self._prev = {"lock": False, "grace": False}
-        self._pending_task_submits: set[int] = set()
+        self._pending_task_submits = book.tasks()
 
     # ---- watchdog Tray (NT1) ----
     def tray_ping(self) -> None:
@@ -153,6 +190,9 @@ class CoreApi(AgentApi):
     def get_usage_today(self) -> list:
         return self.cache.get("usage", [])
 
+    def get_report_summary(self) -> dict:
+        return dict(self.cache.get("report_summary", {}))
+
     def get_rules_changelog(self, limit: int) -> list:
         return self.cache.get("changelog", [])[:max(1, min(limit, 100))]
 
@@ -169,15 +209,15 @@ class CoreApi(AgentApi):
 
     # ---- yêu cầu của trẻ ----
     def enqueue_request(self, kind: str, payload: dict) -> str:
-        if kind == "extra_time":
-            lid = self.book.add("more_time", {"minutes": int(payload["minutes"]),
-                                              "note": payload.get("reason", "")})
-            subject = "more_time"
-        else:
-            lid = self.book.add("unblock", {"subject": _safe(payload["subject"]),
-                                            "note": payload.get("note", "")})
-            subject = _safe(payload["subject"])
         with self.lock:
+            if kind == "extra_time":
+                lid = self.book.add("more_time", {"minutes": int(payload["minutes"]),
+                                                  "note": payload.get("reason", "")})
+                subject = "more_time"
+            else:
+                lid = self.book.add("unblock", {"subject": _safe(payload["subject"]),
+                                                "note": payload.get("note", "")})
+                subject = _safe(payload["subject"])
             self.core.record_event("unlock_request", subject, 0)
         return lid
 
@@ -192,12 +232,24 @@ class CoreApi(AgentApi):
     def submit_task(self, task_id: int) -> dict:
         with self.lock:
             self._pending_task_submits.add(int(task_id))
+            self.book.save_tasks(self._pending_task_submits)
             tasks = [dict(t) for t in self.cache.get("tasks", [])]
             for t in tasks:
                 if t.get("id") == int(task_id) and t.get("status") == "assigned":
                     t["status"] = "submitted"
             self.cache.set("tasks", tasks)
         return {"task_id": int(task_id), "status": "submitted"}
+
+    def clear_activity(self) -> None:
+        with self.lock:
+            self.book.clear()
+            self._pending_task_submits.clear()
+            self.cache.clear()
+            self.notify("data_deleted", {})
+
+    def finish_task_submits(self, done) -> None:
+        with self.lock:
+            self.book.save_tasks(self.book.tasks().difference(done))
 
     def drain_task_submits(self) -> list[int]:
         with self.lock:

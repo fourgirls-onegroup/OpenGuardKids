@@ -120,12 +120,15 @@ class DnsBridge:
             expiry_action=self._expiry_or_pause_action,
             on_event=self._on_dns_event,
         )
+        # AgentCore đã xếp hàng trong callback. Không tạo thêm bản sao SQLite
+        # không có bộ gửi (chỉ dịch vụ DNS độc lập mới dùng offline_events).
+        self.proxy.queue_block_events = False
         self.started = False
 
     def _expiry_or_pause_action(self, domain: str) -> str:
         is_paused = getattr(self.core, "is_paused", None)
         if callable(is_paused) and is_paused():
-            return "open"
+            return "paused"
         return self.policy_manager.expiry_action(domain)
 
     def start(self) -> bool:
@@ -160,13 +163,14 @@ class DnsBridge:
                 dr.setdefault(dom, "block")
             payload["domain_rules"] = dr
         version = str(payload.get("version", self.core.policy_version))
+        changed = version != self.policy_manager.version
         self.policy_manager.update(payload, version)
         snap = self.policy_manager.snapshot
         self.log.info(
             "DNS Proxy đã cập nhật chính sách v%s (chặn riêng: %d miền, miễn chặn: %d miền)",
             version, len(snap.blocked_domains), len(snap.exempt_domains),
         )
-        if os.name == "nt" and self.started and os.environ.get("OGK_SKIP_FLUSHDNS", "0") != "1":
+        if changed and os.name == "nt" and self.started and os.environ.get("OGK_SKIP_FLUSHDNS", "0") != "1":
             try:
                 subprocess.Popen(
                     ["ipconfig", "/flushdns"],
@@ -177,7 +181,10 @@ class DnsBridge:
                 pass
 
     def clear_cache(self) -> None:
-        self.store.clear_cache()
+        self.store.clear_activity()
+        with self.proxy._event_lock:
+            self.proxy._recent_events.clear()
+            self.proxy._recent_queries.clear()
 
     def _on_dns_event(self, event_type: str, subject: str, duration_sec: int, meta: dict[str, Any]) -> None:
         lock = self.api.lock if self.api is not None else nullcontext()
@@ -187,7 +194,7 @@ class DnsBridge:
             if event_type == "blocked_domain":
                 reason = str(meta.get("reason") or "domain_policy")
                 set_by, msg = _BLOCK_REASONS.get(reason, _BLOCK_REASONS["domain_policy"])
-                self.log.info("DNS chặn: %s (lý do: %s)", subject, reason)
+                self.log.info("DNS chặn theo luật %s", reason)
                 doc = getattr(self.core, "_doc", None)
                 set_at = doc.issued_at.isoformat() if doc else ""
                 block_info = {

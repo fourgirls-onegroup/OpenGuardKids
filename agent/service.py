@@ -48,6 +48,17 @@ def _connect_state(sid: int):
     except Exception:
         return None
 
+
+def _console_has_user(sid: int) -> bool:
+    """Kiểm tra phiên console có người dùng thật đã đăng nhập hay đang ở màn hình đăng nhập Windows."""
+    if sid == NO_SESSION:
+        return False
+    try:
+        user = win32ts.WTSQuerySessionInformation(win32ts.WTS_CURRENT_SERVER_HANDLE, sid, win32ts.WTSUserName)
+        return bool(str(user or "").strip())
+    except Exception:
+        return False
+
 class OpenGuardKidsService(win32serviceutil.ServiceFramework):
     _svc_name_ = "OpenGuardKidsAgent"
     _svc_display_name_ = "OpenGuard Kids Agent"
@@ -90,7 +101,7 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
             log.info("Đang nghe báo cáo không-thao-tác ở %s:%d", receiver.host, receiver.port)
         except OSError as e:
             log.warning("Không mở được cổng nhận báo cáo không-thao-tác (%s): coi như trẻ luôn đang dùng máy", e)
-        activity = ServiceActivitySource(self.session_state, receiver, _active_console, _connect_state)
+        activity = ServiceActivitySource(self.session_state, receiver, _active_console, _connect_state, has_user=_console_has_user)
         link = None
         core, attempts = None, 0
         try:
@@ -108,7 +119,7 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
             # Trong Windows Service: mặc định bật tự khởi chạy lại Tray minh bạch (NT1/M3) và NetGuard WFP
             os.environ.setdefault("OGK_TRAY_AUTO_RESTART", "1")
             os.environ.setdefault("OGK_NET_GUARD", "1")
-            link = start_link(core, data_dir, log)          # PHẢI gọi trước run_loop: nó bọc core.tick
+            link = start_link(core, data_dir, log, user_session_active=lambda: not activity.sample()[0])          # PHẢI gọi trước run_loop: nó bọc core.tick
             def _should_stop(s: float) -> bool:
                 if self._wait_stop(s):
                     return True
@@ -189,7 +200,7 @@ if __name__ == "__main__":
             log.warning("Không mở được cổng nhận báo cáo không-thao-tác (%s): coi như trẻ luôn đang dùng máy", e)
 
         activity = ServiceActivitySource(
-            SessionState(), receiver, _active_console, _connect_state
+            SessionState(), receiver, _active_console, _connect_state, has_user=_console_has_user
         )
 
         core = None
@@ -201,7 +212,7 @@ if __name__ == "__main__":
             log.info("Chạy thử dịch vụ ở chế độ debug (thư mục dữ liệu: %s)", data_dir)
             core = build_core(data_dir, activity=activity, log=log)
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
-            link = start_link(core, data_dir, log)
+            link = start_link(core, data_dir, log, user_session_active=lambda: not activity.sample()[0])
 
             use_auto_dns = dbg_args.auto_dns or dbg_args.net_guard or os.environ.get("OGK_AUTO_DNS", "0").strip() == "1"
             if link.dns is not None and link.dns.started and link.dns.proxy.config.bind_port == 53:

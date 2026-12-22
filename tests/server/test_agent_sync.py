@@ -22,7 +22,11 @@ class FakeCore:
     def record_event(self, t, s, d=0): self.events.append((t, s, d))
     def heartbeat_payload(self): return {"status": "ok", "quota_used_sec": 0, "policy_version": self.policy_version}
     def sync_server_time(self, s): pass
-    def handle_command(self, cmd): self.handled.append(cmd["id"]); return "applied"
+    def handle_command(self, cmd):
+        if cmd["type"] == "wipe_cache":
+            self.on_wipe()
+        self.handled.append(cmd["id"])
+        return "applied"
 
 
 class FakeHub:
@@ -67,7 +71,7 @@ def test_enqueue_maps_kind_and_records_unlock_request(tmp_path):
     a = api.enqueue_request("extra_time", {"minutes": 30, "reason": "học"})
     b = api.enqueue_request("false_block", {"subject": "HCMUS.edu.vn/trang", "note": ""})
     assert api.book.get(a)["kind"] == "more_time" and api.book.get(b)["kind"] == "unblock"
-    assert api.book.get(b)["payload"]["subject"] == "hcmus.edu.vn_trang"   # không lưu URL
+    assert api.book.get(b)["payload"]["subject"] == "hcmus.edu.vn"   # không lưu URL
     assert [e[0] for e in core.events] == ["unlock_request", "unlock_request"]
 
 

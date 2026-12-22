@@ -124,9 +124,9 @@ def uninstall(
 
     if remove_service:
         _stop_and_remove_service()
-    if restore_dns_adapter:
+    if remove_service and restore_dns_adapter:
         _restore_dns(restore_dns_adapter)
-    if os.name == "nt":
+    if remove_service and os.name == "nt":
         try:
             from agent import win_dns
             win_dns.disable_system_proxy()

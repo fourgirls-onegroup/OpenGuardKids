@@ -9,7 +9,7 @@ from ..audit import write_audit
 from ..db import get_db
 from ..deps import Principal, current_parent, scoped_child
 from ..hub import hub
-from ..models import ChildRequest, Command, Device, Event, Parent, RewardTask, utcnow
+from ..models import ChildRequest, Command, Device, DeviceReset, Event, Parent, RewardTask, utcnow
 from ..ratelimit import sensitive_limiter
 from ..schemas import DeleteDataIn
 from ..security import verify_pw
@@ -37,7 +37,7 @@ def _delete_data(child_id: str, body: DeleteDataIn, request: Request,
                          .where(RewardTask.child_id == child.id)).rowcount
     if dev_ids:                                                # giữ lại lệnh đang chờ
         db.execute(delete(Command).where(Command.device_id.in_(dev_ids),
-                                         Command.status != "pending"))
+                                         (Command.status != "pending") | (Command.type == "wipe_cache")))
 
     live = list(db.scalars(select(Device).where(Device.child_id == child.id,
                                                 Device.revoked.is_(False))))
@@ -47,6 +47,7 @@ def _delete_data(child_id: str, body: DeleteDataIn, request: Request,
                       expires_at=utcnow() + WIPE_TTL)
         db.add(cmd)
         db.flush()
+        db.merge(DeviceReset(device_id=d.id, reset_id=cmd.id))
         created.append((d.id, cmd))
 
     # Nhật ký chỉ ghi SỐ LƯỢNG, không ghi nội dung đã xóa

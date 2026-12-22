@@ -16,7 +16,7 @@ from ..db import SessionLocal, get_db
 from ..deps import (Principal, current_device, current_parent, scoped_child,
                     scoped_device)
 from ..hub import hub
-from ..models import Command, Device, utcnow
+from ..models import Command, Device, DeviceReset, utcnow
 from ..schemas import CommandCreateIn
 from ..security import decode_access_token
 from ..services.commands import command_out, pending_commands
@@ -118,6 +118,12 @@ def heartbeat(body: HeartbeatIn, request: Request,
 
     pol = ensure_policy(db, dev.child_id)
     cmds = pending_commands(db, dev.id)
+    marker = db.get(DeviceReset, dev.id)
+    if marker and request.headers.get("x-ogk-reset") != marker.reset_id and not any(
+            c.id == marker.reset_id for c in cmds):
+        # Máy offline quá TTL hoặc mất state sau một lần khôi phục. Ký lại cùng mã xóa.
+        cmds.append(Command(id=marker.reset_id, device_id=dev.id, type="wipe_cache",
+                            payload_json="{}", created_at=now, expires_at=now + COMMAND_TTL))
     for c in cmds:
         if c.delivered_at is None:
             c.delivered_at = now

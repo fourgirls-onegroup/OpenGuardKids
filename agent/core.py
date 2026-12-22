@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -124,6 +125,7 @@ class AgentCore:
         self.controller.import_group_used(self._state.get("group_used", {}))
         self.outbox = Outbox(cfg.data_dir / "outbox.jsonl")
 
+        self.on_wipe = None
         self._doc = None
         self._last_verdict = None
         self._last_tick = mono()
@@ -203,10 +205,8 @@ class AgentCore:
 
     def _record(self, events: list[Event], now: datetime) -> None:
         for ev in events:
-            seq = int(self._state.get("seq", 0)) + 1
-            self._state["seq"] = seq
             self.outbox.append({
-                "uid": f"{self.cfg.device_id}-{seq}",
+                "uid": uuid.uuid4().hex,
                 "event": {
                     "ts": now.astimezone(timezone.utc).isoformat(),
                     "device_id": self.cfg.device_id,
@@ -258,12 +258,22 @@ class AgentCore:
         elif typ == "wipe_cache":
             self.outbox.clear()                          # xóa sự kiện chờ gửi; GIỮ số giờ đã dùng hôm nay
             self.last_block = None
+            self.controller.clear_activity()
+            self._anomalies.clear()
+            if self.on_wipe:
+                self.on_wipe()
+            # Chỉ báo đã xử lý sau khi mọi kho cục bộ đã xóa thành công.
+            self._state["reset_id"] = cid
 
         ids = self._state.setdefault("applied_commands", [])
         ids.append(cid)
         del ids[:-KEEP_COMMAND_IDS]
         self.save_state()
         return "applied"
+
+    @property
+    def reset_id(self) -> str:
+        return self._state.get("reset_id", "")
 
     def is_paused(self) -> bool:
         return self.enforcer.is_paused(self.counter.now())

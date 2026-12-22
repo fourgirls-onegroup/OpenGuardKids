@@ -23,7 +23,7 @@ def default_policy(child_id: str) -> PolicyBody:
             Category.education: "allow",
             Category.entertainment: "allow",
             Category.social: "block",
-            Category.games: "budget",
+            Category.games: "block",   # Ngân sách ứng dụng độc lập với chặn website.
             Category.inappropriate: "block",
             Category.uncategorized: "allow",
         },

@@ -245,7 +245,7 @@ class PolicyEnforcer:
         if self._locked_reason is not None:          # đã khóa từ trước thì giữ nguyên
             return self._lock(d.reason, d.message, events)
         gave_warning = 60 in self._fired             # trẻ đã được báo "còn 1 phút" rồi
-        if self._prev_allowed is True and not gave_warning:
+        if d.reason == "quota_exceeded" and self._prev_allowed is True and not gave_warning:
             # Bị chặn đột ngột khi đang dùng (ví dụ phụ huynh vừa hạ quota): cho 60 giây lưu bài
             if self._grace_deadline is None:
                 self._grace_deadline = now_utc + timedelta(seconds=GRACE_SEC)

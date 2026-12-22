@@ -6,7 +6,7 @@ from agent.ogk_common.schemas import EventBatch
 
 from ..audit import write_audit
 from ..db import get_db
-from ..deps import Principal, current_device
+from ..deps import require_current_data, Principal, current_device
 from ..models import Event, utcnow
 from ..timeutil import CLOCK_SKEW_LIMIT, to_utc_naive
 
@@ -36,6 +36,7 @@ def ingest(batch: EventBatch, request: Request,
             .on_conflict_do_nothing(index_elements=["device_id", "uid"])
             .returning(Event.id))
     inserted = len(db.execute(stmt).all())
+    require_current_data(db, who, request)
 
     if max_future > CLOCK_SKEW_LIMIT:      # không từ chối (mất dữ liệu), chỉ ghi nhận
         write_audit(db, request, who, "clock_skew", who.id,

@@ -113,6 +113,10 @@ class AppController:
             self._enforce_apps(now_utc, active, elapsed, rep)
         return rep
 
+    def clear_activity(self) -> None:
+        self._active_apps.clear()
+        self._last.clear()
+
     def flush_usage(self, events: list[Event] | None = None) -> list[Event]:
         """Xả các phiên ứng dụng đang theo dõi thành sự kiện ``app_stop`` (NT2: chỉ tên tệp + thời lượng)."""
         out = events if events is not None else []

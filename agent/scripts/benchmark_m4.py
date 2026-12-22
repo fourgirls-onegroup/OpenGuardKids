@@ -37,14 +37,18 @@ def _percentile(values: list[float], p: float) -> float:
     return ordered[idx]
 
 
-def _summary(values_ms: list[float]) -> dict:
+def _summary_metric(values: list[float], unit_key: str) -> dict:
     return {
-        "samples": len(values_ms),
-        "p50_ms": round(_percentile(values_ms, 0.50), 3),
-        "p95_ms": round(_percentile(values_ms, 0.95), 3),
-        "max_ms": round(max(values_ms), 3),
-        "mean_ms": round(statistics.mean(values_ms), 3),
+        "samples": len(values),
+        f"p50_{unit_key}": round(_percentile(values, 0.50), 3),
+        f"p95_{unit_key}": round(_percentile(values, 0.95), 3),
+        f"max_{unit_key}": round(max(values), 3),
+        f"mean_{unit_key}": round(statistics.mean(values), 3),
     }
+
+
+def _summary(values_ms: list[float]) -> dict:
+    return _summary_metric(values_ms, "ms")
 
 
 def _measure_policy_e2e(samples: int) -> list[float]:
@@ -163,18 +167,26 @@ def run_benchmark(samples: int = 30) -> dict:
         proxy.start_in_background()
         try:
             proxy_port = proxy.address[1]
-            # Warm-up & đo lúc rảnh (idle)
+            ncpu = max(1, psutil.cpu_count(logical=True) or 1)
+            # Warm-up
             udp_query(proxy_port, "example.org", "A")
-            proc.cpu_percent(interval=None)
-            time.sleep(0.6)
-            cpu_idle_pct = proc.cpu_percent(interval=None)
-            rss_idle_mb = proc.memory_info().rss / (1024 * 1024)
 
-            # Đo lúc cao điểm (peak burst)
+            # 2a. Đo CPU & RAM lúc rảnh (idle) — đủ >= 30 mẫu độc lập (chuẩn hóa 0-100% như Task Manager)
+            cpu_idle_samples: list[float] = []
+            rss_idle_samples: list[float] = []
             proc.cpu_percent(interval=None)
-            proxy_allow_ms = []
-            proxy_block_ms = []
             for _ in range(samples):
+                cpu_idle_samples.append(proc.cpu_percent(interval=0.05) / ncpu)
+                rss_idle_samples.append(proc.memory_info().rss / (1024 * 1024))
+
+            # 2b. Đo độ trễ DNS + CPU & RAM lúc cao điểm (peak burst) — đủ >= 30 mẫu
+            proxy_allow_ms: list[float] = []
+            proxy_block_ms: list[float] = []
+            policy_local_ms: list[float] = []
+            cpu_peak_samples: list[float] = []
+            rss_peak_samples: list[float] = []
+            proc.cpu_percent(interval=None)
+            for i in range(samples):
                 t0 = time.perf_counter()
                 r = udp_query(proxy_port, "example.org", "A")
                 assert r.header.rcode == 0
@@ -185,35 +197,38 @@ def run_benchmark(samples: int = 30) -> dict:
                 assert rb.header.rcode == 3
                 proxy_block_ms.append((time.perf_counter() - t1) * 1000.0)
 
-            cpu_peak_pct = proc.cpu_percent(interval=None)
-            rss_peak_mb = proc.memory_info().rss / (1024 * 1024)
+                # Tải cao điểm: truy vấn liên tiếp + cập nhật chính sách cục bộ
+                for _ in range(4):
+                    udp_query(proxy_port, "example.org", "A")
+                t2 = time.perf_counter()
+                flt.replace_policy(blocked_domains={"blocked.example", f"site-{i}.example"})
+                policy_local_ms.append((time.perf_counter() - t2) * 1000.0)
 
-            # 3. Độ trễ áp dụng chính sách cục bộ (replace_policy)
-            policy_local_ms = []
-            for i in range(samples):
-                t0 = time.perf_counter()
-                flt.replace_policy(blocked_domains={f"site-{i}.example"})
-                policy_local_ms.append((time.perf_counter() - t0) * 1000.0)
+                cpu_peak_samples.append(proc.cpu_percent(interval=None) / ncpu)
+                rss_peak_samples.append(proc.memory_info().rss / (1024 * 1024))
         finally:
             proxy.stop()
 
-    # 4. Độ trễ áp dụng chính sách end-to-end từ Server/Dashboard -> Agent -> DNS Proxy
+    # 4. Độ trễ áp dụng chính sách end-to-end từ Server/Dashboard -> Agent -> DNS Proxy (đo riêng để không trộn RAM Server vào Agent)
     policy_e2e_ms = _measure_policy_e2e(samples)
-    rss_after_e2e_mb = max(rss_peak_mb, proc.memory_info().rss / (1024 * 1024))
+
+    cpu_idle_stat = _summary_metric(cpu_idle_samples, "pct")
+    cpu_peak_stat = _summary_metric(cpu_peak_samples, "pct")
+    rss_idle_stat = _summary_metric(rss_idle_samples, "mb")
+    rss_peak_stat = _summary_metric(rss_peak_samples, "mb")
 
     return {
-        "environment": f"Python {platform.python_version()} · {platform.system()} {platform.release()} ({platform.machine()})",
+        "environment": f"Python {platform.python_version()} · {platform.system()} {platform.release()} ({platform.machine()}) · {ncpu} logical CPUs",
         "samples": samples,
         "dns_without_agent": _summary(direct_ms),
         "dns_with_agent_allow": _summary(proxy_allow_ms),
         "dns_with_agent_block": _summary(proxy_block_ms),
         "policy_apply_local": _summary(policy_local_ms),
         "policy_apply_e2e": _summary(policy_e2e_ms),
-        "cpu_idle_percent": round(cpu_idle_pct, 2),
-        "cpu_peak_percent": round(cpu_peak_pct, 2),
-        "process_cpu_percent": round(cpu_peak_pct, 2),
-        "process_rss_idle_mb": round(rss_idle_mb, 2),
-        "process_rss_peak_mb": round(rss_after_e2e_mb, 2),
+        "cpu_idle": cpu_idle_stat,
+        "cpu_peak": cpu_peak_stat,
+        "rss_idle": rss_idle_stat,
+        "rss_peak": rss_peak_stat,
     }
 
 
@@ -227,11 +242,13 @@ def main() -> int:
     print(f"=== M4 Benchmark ({res['samples']} samples | {res['environment']}) ===")
     for k in ("dns_without_agent", "dns_with_agent_allow", "dns_with_agent_block", "policy_apply_local", "policy_apply_e2e"):
         s = res[k]
-        print(f"  {k:<24} p50={s['p50_ms']:>7.3f} ms | p95={s['p95_ms']:>7.3f} ms | max={s['max_ms']:>7.3f} ms")
-    print(
-        f"  CPU idle={res['cpu_idle_percent']}% / peak={res['cpu_peak_percent']}% | "
-        f"RSS idle={res['process_rss_idle_mb']} MiB -> peak={res['process_rss_peak_mb']} MiB"
-    )
+        print(f"  {k:<24} n={s['samples']} | p50={s['p50_ms']:>7.3f} ms | p95={s['p95_ms']:>7.3f} ms | max={s['max_ms']:>7.3f} ms")
+    ci, cp = res["cpu_idle"], res["cpu_peak"]
+    ri, rp = res["rss_idle"], res["rss_peak"]
+    print(f"  {'cpu_idle':<24} n={ci['samples']} | p50={ci['p50_pct']:>6.2f}%  | p95={ci['p95_pct']:>6.2f}%  | max={ci['max_pct']:>6.2f}%")
+    print(f"  {'cpu_peak':<24} n={cp['samples']} | p50={cp['p50_pct']:>6.2f}%  | p95={cp['p95_pct']:>6.2f}%  | max={cp['max_pct']:>6.2f}%")
+    print(f"  {'rss_idle':<24} n={ri['samples']} | p50={ri['p50_mb']:>6.2f} MiB | p95={ri['p95_mb']:>6.2f} MiB | max={ri['max_mb']:>6.2f} MiB")
+    print(f"  {'rss_peak':<24} n={rp['samples']} | p50={rp['p50_mb']:>6.2f} MiB | p95={rp['p95_mb']:>6.2f} MiB | max={rp['max_mb']:>6.2f} MiB")
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
         args.json.write_text(json.dumps(res, indent=2, ensure_ascii=False), encoding="utf-8")

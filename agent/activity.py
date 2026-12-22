@@ -172,9 +172,10 @@ class ServiceActivitySource:
 
     def __init__(self, state: SessionState, receiver: IdleReceiver,
                  active_console: Callable[[], int],
-                 connect_state: Callable[[int], int | None] | None = None):
+                 connect_state: Callable[[int], int | None] | None = None,
+                 has_user: Callable[[int], bool] | None = None):
         self._state, self._receiver = state, receiver
-        self._active, self._connect_state = active_console, connect_state
+        self._active, self._connect_state, self._has_user = active_console, connect_state, has_user
         self._last = (False, 0.0, NO_SESSION)
 
     def sample(self) -> tuple[bool, float]:
@@ -182,6 +183,9 @@ class ServiceActivitySource:
         if sid == NO_SESSION:
             self._last = (True, 0.0, sid)
             return True, 0.0                       # không có ai trước máy: không tính giờ
+        if self._has_user is not None and not self._has_user(sid):
+            self._last = (True, 0.0, sid)
+            return True, 0.0                       # đang ở màn hình đăng nhập Windows (chưa có user đăng nhập)
         st = self._state.get(sid)
         if st is None:                             # chưa nhận sự kiện nào cho phiên này: hỏi Windows một lần
             present = True

@@ -306,9 +306,22 @@ _FWP_ACTION_PERMIT = 0x00001002
 _FWP_MATCH_EQUAL = 0
 _FWP_UINT8 = 1
 _FWP_UINT16 = 2
-_FWP_BYTE_BLOB_TYPE = 11
-_FWP_V4_ADDR_MASK = 16
-_FWP_V6_ADDR_MASK = 17
+_FWP_BYTE_BLOB_TYPE = 12       # fwptypes.h: FWP_BYTE_BLOB_TYPE = 12 (11 là FWP_BYTE_ARRAY16_TYPE)
+_FWP_V4_ADDR_MASK = 0x100      # fwptypes.h: FWP_V4_ADDR_MASK = 0x100 (256)
+_FWP_V6_ADDR_MASK = 0x101      # fwptypes.h: FWP_V6_ADDR_MASK = 0x101 (257)
+
+
+def _current_process_exe() -> str:
+    """Lấy đường dẫn tệp thực thi thật của tiến trình trong nhân Windows (tránh shim .venv\\Scripts\\python.exe)."""
+    if os.name == "nt":
+        try:
+            buf = ctypes.create_unicode_buffer(32768)
+            n = ctypes.windll.kernel32.GetModuleFileNameW(None, buf, len(buf))
+            if n > 0 and os.path.isfile(buf.value):
+                return buf.value
+        except Exception:
+            pass
+    return os.path.realpath(sys.executable)
 
 _LAYER_ALE_CONNECT_V4 = _GUID.from_str("c38d57d1-05a7-4c33-904f-7fbceee60e82")
 _LAYER_ALE_CONNECT_V6 = _GUID.from_str("4a72393b-319f-44bc-84c3-ba54dcb3b6b4")
@@ -332,7 +345,7 @@ class WfpDynamicGuard:
         block_doh_ips: bool = True,
         block_vpn_ports: bool = True,
     ) -> None:
-        self.agent_exe = agent_exe or sys.executable
+        self.agent_exe = agent_exe or _current_process_exe()
         self.specs = build_rule_specs(
             self.agent_exe,
             server_ips=server_ips,
@@ -399,22 +412,26 @@ class WfpDynamicGuard:
                     return False, "Cần quyền Administrator/SYSTEM để cài bộ lọc WFP (ERROR_ACCESS_DENIED)"
                 return False, f"FwpmSubLayerAdd0 thất bại (mã 0x{rc:08x})"
 
-            if self.agent_exe and os.path.isfile(self.agent_exe):
+            need_app_id = any(s.app_path for s in self.specs)
+            if need_app_id:
+                if not (self.agent_exe and os.path.isfile(self.agent_exe)):
+                    self.stop()
+                    return False, f"Không tìm thấy tệp thực thi Agent ({self.agent_exe}) — đã hủy phiên WFP để tránh mất DNS"
                 rc_app = dll.FwpmGetAppIdFromFileName0(self.agent_exe, ctypes.byref(app_blob_ptr))
-                if rc_app != 0:
-                    log.warning("Không lấy được AppId WFP cho %s (mã 0x%08x)", self.agent_exe, rc_app)
-                    app_blob_ptr = ctypes.POINTER(_FWP_BYTE_BLOB)()
+                if rc_app != 0 or not app_blob_ptr:
+                    self.stop()
+                    return False, f"Không lấy được AppId WFP cho {self.agent_exe} (mã 0x{rc_app:08x}) — đã hủy phiên động để tránh mất DNS"
 
             count = 0
             for spec in self.specs:
-                if spec.app_path and not app_blob_ptr:
-                    continue
                 ok_one = self._install_spec(dll, handle, spec, app_blob_ptr)
-                if ok_one:
-                    count += 1
+                if not ok_one:
+                    self.stop()
+                    return False, f"Lỗi cài bộ lọc WFP '{spec.name}' (đã cài {count}/{len(self.specs)}) — đã hủy toàn bộ phiên động để tránh mất mạng"
+                count += 1
             self.installed_count = count
             self.active = True
-            return True, f"Đã kích hoạt {count} bộ lọc WFP động (chặn DNS ngoài/DoT/DoH-IP/VPN)"
+            return True, f"Đã kích hoạt {count}/{len(self.specs)} bộ lọc WFP động (chặn DNS ngoài/DoT/DoH-IP/VPN)"
         except Exception as exc:
             self.stop()
             return False, f"Lỗi khởi tạo WFP: {exc}"

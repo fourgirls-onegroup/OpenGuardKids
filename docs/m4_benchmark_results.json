@@ -1,44 +1,67 @@
 {
-  "environment": "Python 3.14.0 · Windows 10 (AMD64)",
+  "environment": "Python 3.14.0 · Windows 10 (AMD64) · 8 logical CPUs",
   "samples": 30,
   "dns_without_agent": {
     "samples": 30,
-    "p50_ms": 2.621,
-    "p95_ms": 7.828,
-    "max_ms": 23.838,
-    "mean_ms": 3.677
+    "p50_ms": 0.852,
+    "p95_ms": 1.043,
+    "max_ms": 16.306,
+    "mean_ms": 1.381
   },
   "dns_with_agent_allow": {
     "samples": 30,
-    "p50_ms": 4.529,
-    "p95_ms": 14.025,
-    "max_ms": 14.619,
-    "mean_ms": 6.113
+    "p50_ms": 4.906,
+    "p95_ms": 6.073,
+    "max_ms": 6.271,
+    "mean_ms": 5.015
   },
   "dns_with_agent_block": {
     "samples": 30,
-    "p50_ms": 2.479,
-    "p95_ms": 8.281,
-    "max_ms": 8.915,
-    "mean_ms": 3.293
+    "p50_ms": 2.861,
+    "p95_ms": 3.233,
+    "max_ms": 3.244,
+    "mean_ms": 2.894
   },
   "policy_apply_local": {
     "samples": 30,
-    "p50_ms": 0.011,
-    "p95_ms": 0.02,
-    "max_ms": 0.055,
-    "mean_ms": 0.013
+    "p50_ms": 0.063,
+    "p95_ms": 0.071,
+    "max_ms": 51.762,
+    "mean_ms": 1.786
   },
   "policy_apply_e2e": {
     "samples": 30,
-    "p50_ms": 113.361,
-    "p95_ms": 148.956,
-    "max_ms": 161.198,
-    "mean_ms": 109.147
+    "p50_ms": 42.087,
+    "p95_ms": 64.356,
+    "max_ms": 94.588,
+    "mean_ms": 46.1
   },
-  "cpu_idle_percent": 0.0,
-  "cpu_peak_percent": 99.6,
-  "process_cpu_percent": 99.6,
-  "process_rss_idle_mb": 26.59,
-  "process_rss_peak_mb": 94.24
+  "cpu_idle": {
+    "samples": 30,
+    "p50_pct": 0.0,
+    "p95_pct": 0.0,
+    "max_pct": 0.0,
+    "mean_pct": 0.0
+  },
+  "cpu_peak": {
+    "samples": 30,
+    "p50_pct": 14.037,
+    "p95_pct": 21.387,
+    "max_pct": 21.675,
+    "mean_pct": 12.791
+  },
+  "rss_idle": {
+    "samples": 30,
+    "p50_mb": 26.797,
+    "p95_mb": 26.801,
+    "max_mb": 26.801,
+    "mean_mb": 26.799
+  },
+  "rss_peak": {
+    "samples": 30,
+    "p50_mb": 26.844,
+    "p95_mb": 26.855,
+    "max_mb": 26.855,
+    "mean_mb": 26.842
+  }
 }

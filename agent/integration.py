@@ -1,5 +1,6 @@
 """Lắp IPC (Tray) + DNS Proxy + đồng bộ máy chủ vào dịch vụ. service.py chỉ cần gọi start_link() sau build_core()."""
 import json
+import logging
 import os
 import socket
 import ssl
@@ -32,7 +33,8 @@ def _protect_token(val: str) -> str:
     try:
         from agent.dns_proxy.secrets_protect import is_protected, protect_text
         return val if is_protected(val) else protect_text(val, prot)
-    except Exception:
+    except Exception as exc:
+        logging.getLogger("ogk.agent").warning("Không bảo vệ được token bằng DPAPI (%s)", exc)
         return val
 
 
@@ -116,6 +118,8 @@ class LinkHandle:
         wfp=None,
         tray_restarter=None,
         restart_cooldown_sec: float = 30.0,
+        user_session_active=None,
+        ipc_failed: bool = False,
     ):
         self.api, self.sync, self.pipe, self.dns = api, sync, pipe, dns
         self.http_proxy, self.net_guard, self.wfp = http_proxy, net_guard, wfp
@@ -123,13 +127,27 @@ class LinkHandle:
         self._tray_restarter = tray_restarter
         self._restart_cooldown = float(restart_cooldown_sec)
         self._last_restart_try: float | None = None
+        self._user_session_active = user_session_active
+        self._ipc_failed = bool(ipc_failed)
 
     def should_stop(self) -> bool:
         """F5 'Chống lạm dụng' + M3 chống tắt Tray:
-        - Nếu Tray bị trẻ tắt: thử khởi chạy lại Tray minh bạch trong phiên người dùng (nếu có tray_restarter).
+        - Nếu không khởi tạo được IPC cho Tray: trả True ngay để Agent tự dừng (NT1/F5).
+        - Khi chưa có người dùng đăng nhập hoặc màn hình đang khóa: tạm dừng đếm (không tự tắt Service ở màn hình đăng nhập).
+        - Khi có phiên người dùng đang mở khóa mà Tray mất ping: thử khởi chạy lại Tray minh bạch.
         - Nếu vẫn không thể hiển thị Tray quá tray_missing_stop_sec (120s): Agent tự dừng theo F5."""
+        if self._ipc_failed:
+            return True
         if not (self._limit and self.api):
             return False
+        if self._user_session_active is not None:
+            try:
+                if not self._user_session_active():
+                    self._missing_since = None
+                    self._last_restart_try = None
+                    return False
+            except Exception:
+                pass
         if self.api.tray_alive():
             self._missing_since = None
             self._last_restart_try = None
@@ -236,12 +254,13 @@ def _resolve_server_ips(server_url: str | None) -> set[str]:
     return ips
 
 
-def start_sync(core, api, base_url, tokens, ca_file=None, interval=60.0, on_tokens=None, dns=None, net_guard=None) -> SyncClient:
+def start_sync(core, api, base_url, tokens, ca_file=None, interval=60.0, on_tokens=None, dns=None, net_guard=None, user_session_active=None) -> SyncClient:
     import httpx
     from websockets.sync.client import connect          # pip install websockets
     ctx = build_ssl_context(ca_file)                    # TLS 1.2+ và ghim CA của máy chủ (nếu có)
     http = httpx.Client(base_url=base_url, verify=ctx, timeout=10.0)
-    sc = SyncClient(core, http, tokens, api, on_tokens=on_tokens, dns=dns, net_guard=net_guard)
+    sc = SyncClient(core, http, tokens, api, on_tokens=on_tokens, dns=dns, net_guard=net_guard,
+                    user_session_active=user_session_active)
     ws_url = base_url.replace("https://", "wss://").replace("http://", "ws://") + "/commands/ws"
 
     def _open_ws(url: str, **kw):
@@ -393,7 +412,7 @@ def _start_net_guard_and_wfp(core, api, link: dict | None, log):
     return guard, wfp
 
 
-def start_link(core, data_dir, log) -> LinkHandle:
+def start_link(core, data_dir, log, user_session_active=None) -> LinkHandle:
     """Mở IPC cho Tray + DNS Proxy + (tùy chọn) HTTP Proxy / NetGuard WFP rồi bật đồng bộ."""
     data_dir = Path(data_dir)
     try:
@@ -405,8 +424,10 @@ def start_link(core, data_dir, log) -> LinkHandle:
         pipe = PipeIpcServer(ipc).start()
         log.info("IPC cho Tray đã mở")
     except Exception:
-        log.exception("Không mở được IPC cho Tray (agent vẫn chạy)")
-        return LinkHandle()
+        log.exception("Không mở được IPC cho Tray — Agent sẽ tự dừng theo nguyên tắc chống chạy lén (NT1/F5)")
+        link = load_link(data_dir)
+        missing_stop = link.get("tray_missing_stop_sec", DEFAULT_TRAY_MISSING_STOP_SEC) if link else DEFAULT_TRAY_MISSING_STOP_SEC
+        return LinkHandle(missing_stop_sec=missing_stop, ipc_failed=True)
 
     link, sync = load_link(data_dir), None
     dns = _start_dns(core, api, data_dir, link, log)
@@ -422,7 +443,8 @@ def start_link(core, data_dir, log) -> LinkHandle:
             sync = start_sync(core, api, link["server_url"],
                               {"access_token": link["access_token"], "refresh_token": link["refresh_token"]},
                               link.get("ca_file"), float(link.get("sync_interval", 60)),
-                              on_tokens=save_tokens, dns=dns, net_guard=net_guard)
+                              on_tokens=save_tokens, dns=dns, net_guard=net_guard,
+                              user_session_active=user_session_active)
             log.info("Đồng bộ với %s mỗi %ss", link["server_url"], link.get("sync_interval", 60))
         except Exception:
             log.exception("Không bật được đồng bộ (agent vẫn chạy ngoại tuyến)")
@@ -432,5 +454,5 @@ def start_link(core, data_dir, log) -> LinkHandle:
     return LinkHandle(
         api, sync, pipe, missing_stop,
         dns=dns, http_proxy=http_proxy, net_guard=net_guard, wfp=wfp,
-        tray_restarter=restarter,
+        tray_restarter=restarter, user_session_active=user_session_active,
     )

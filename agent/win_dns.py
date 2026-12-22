@@ -421,7 +421,8 @@ def main(argv: list[str] | None = None) -> int:
         from agent.wfp_filter import WfpDynamicGuard
         guard = WfpDynamicGuard()
         ok, msg = guard.start()
-        print("WFP start:", ok, "-", msg)
+        print("Process exe:", guard.agent_exe)
+        print(f"WFP start: {ok} ({guard.installed_count}/{len(guard.specs)} bộ lọc) - {msg}")
         guard.stop()
         if ok:
             print("WFP stop: Đã đóng phiên động (nhân Windows tự giải phóng toàn bộ bộ lọc).")

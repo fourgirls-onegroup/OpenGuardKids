@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from ..audit import write_audit
 from ..db import get_db
-from ..deps import Principal, current_device, current_parent, scoped_child
+from ..deps import require_current_data, Principal, current_device, current_parent, scoped_child
 from ..hub import hub
 from ..models import Child, ChildRequest, Command, Device, utcnow
 from ..services.commands import command_out
@@ -100,6 +100,7 @@ def create_request(body: RequestIn, request: Request, response: Response,
                        note=(body.note or "").strip() or None, client_uid=body.client_uid)
     db.add(row)
     db.flush()
+    require_current_data(db, who, request)
     # Nhật ký chỉ ghi loại + số phút/tên miền, KHÔNG ghi lời trẻ viết (tối thiểu dữ liệu)
     write_audit(db, request, who, "request_created", who.child_id,
                 new={"request_id": row.id, "kind": row.kind,

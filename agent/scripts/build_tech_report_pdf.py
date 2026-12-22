@@ -43,6 +43,10 @@ def build_markdown(m4: dict) -> str:
     d_bl = m4["dns_with_agent_block"]
     p_lo = m4["policy_apply_local"]
     p_e2 = m4["policy_apply_e2e"]
+    ci = m4["cpu_idle"]
+    cp = m4["cpu_peak"]
+    ri = m4["rss_idle"]
+    rp = m4["rss_peak"]
 
     return f"""# PHỤ LỤC KỸ THUẬT HỆ THỐNG VÀ MẠNG (M1 – M6)
 **Đồ án:** OpenGuard Kids — Ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em
@@ -95,7 +99,7 @@ def build_markdown(m4: dict) -> str:
 | Phương án | Độ chính xác | Khả năng chặn HTTPS | Chi phí hiện thực | Khả năng bị vượt | Ảnh hưởng hiệu năng |
 |---|---|---|---|---|---|
 | **1. Tệp `hosts`** | Thấp (chỉ khớp tên miền chính xác, không hỗ trợ wildcard/subdomain) | Có (ở mức tên miền chính xác) | Rất thấp | Cao (chỉ cần đổi subdomain, bật DoH, hoặc truy cập IP) | Rất thấp (nhưng tệp lớn làm chậm DNS Client) |
-| **2. DNS Proxy cục bộ (`127.0.0.1:53`)** | Khá cao (hỗ trợ wildcard tên miền con, 6 nhóm nội dung, SafeSearch CNAME) | Có (không cần giải mã TLS, giữ nguyên quyền riêng tư NT2) | Trung bình (`dnslib` + SQLite cache) | Trung bình nếu đứng một mình (đổi DNS `8.8.8.8`, DoH, DoT, VPN, IP trực tiếp) | Rất thấp (+1.9 ms ở p50, trả NXDOMAIN nhanh hơn upstream) |
+| **2. DNS Proxy cục bộ (`127.0.0.1:53`)** | Khá cao (hỗ trợ wildcard tên miền con, 6 nhóm nội dung, SafeSearch CNAME) | Có (không cần giải mã TLS, giữ nguyên quyền riêng tư NT2) | Trung bình (`dnslib` + SQLite cache) | Trung bình nếu đứng một mình (đổi DNS `8.8.8.8`, DoH, DoT, VPN, IP trực tiếp) | Rất thấp (+{max(0.0, d_al['p50_ms'] - d_no['p50_ms']):.2f} ms ở p50, trả NXDOMAIN ngay tại cục bộ) |
 | **3. Proxy HTTP(S) cục bộ (`127.0.0.1:8080`)** | Rất cao (lọc được đường dẫn HTTP, chặn IP trực tiếp, kiểm tra SNI HTTPS, trả trang HTML NT4) | Có (qua `CONNECT` + SNI mà không cần MITM; không cần cài CA giả) | Trung bình – Cao | Trung bình nếu ứng dụng bỏ qua System Proxy (cần kết hợp Policy/WFP) | Thấp – Trung bình (chuyển tiếp TCP qua loopback) |
 | **4. Bộ lọc WFP (`fwpuclnt.dll`)** | Cao ở tầng IP/Cổng/AppID (không đọc trực tiếp tên miền/đường dẫn HTTP) | Chặn được theo IP/Cổng (DoH IP cứng, DoT 853, cổng VPN) | Cao (API C Win32/WFP, cần quyền Admin/SYSTEM) | Rất thấp với Standard User (chạy ở tầng nhân Windows) | Rất thấp (xử lý trực tiếp trong kernel ALE) |
 
@@ -126,9 +130,9 @@ OpenGuard Kids chọn **DNS Proxy cục bộ làm phương án chính** (đáp �
 - Công cụ: `python agent\\scripts\\benchmark_m4.py --samples {m4.get('samples', 30)} --json docs\\m4_benchmark_results.json`
 - **Độ trễ DNS:** Đo vòng lặp {d_no['samples']} truy vấn UDP liên tiếp tới upstream cục bộ (tắt cache để đo độ trễ xử lý thuần của bộ lọc) so sánh giữa truy vấn trực tiếp (không có agent) và đi qua `DNSProxyServer` (cả trường hợp cho phép `NOERROR` và bị chặn `NXDOMAIN`).
 - **Độ trễ áp dụng chính sách end-to-end:** Đo {p_e2['samples']} lần thay đổi chính sách hoàn chỉnh từ `PUT /policy/children/{{id}}` trên FastAPI Server → ghi SQLite → ký HMAC-SHA256 → Agent gọi `GET /policy` → xác minh chữ ký & chống hạ phiên bản → nạp vào `DomainFilter` của DNS Proxy và xác nhận tên miền mới bị chặn ngay lập tức.
-- **CPU & RAM:** Đo bằng `psutil.Process` trong trạng thái rảnh (idle) và trạng thái tải cao điểm (burst truy vấn + cập nhật chính sách).
+- **CPU & RAM (≥ {ci['samples']} mẫu mỗi trạng thái):** Đo bằng `psutil.Process` chuẩn hóa theo số luồng CPU (thang 0–100% giống Windows Task Manager) trên tiến trình Agent DNS Proxy độc lập (trước khi nạp FastAPI Server) gồm {ci['samples']} mẫu lúc rảnh (idle, chu kỳ 50 ms) và {cp['samples']} mẫu lúc cao điểm (peak burst: truy vấn DNS liên tiếp + cập nhật chính sách cục bộ).
 
-### 4.2. Bảng kết quả thực đo
+### 4.2. Bảng kết quả thực đo độ trễ (ms)
 
 | Hạng mục đo | Số mẫu | p50 (ms) | p95 (ms) | Max (ms) | Mean (ms) | Đánh giá so với yêu cầu |
 |---|---:|---:|---:|---:|---:|---|
@@ -138,7 +142,14 @@ OpenGuard Kids chọn **DNS Proxy cục bộ làm phương án chính** (đáp �
 | Nạp chính sách cục bộ (`replace_policy`) | {p_lo['samples']} | {p_lo['p50_ms']:.3f} | {p_lo['p95_ms']:.3f} | {p_lo['max_ms']:.3f} | {p_lo['mean_ms']:.3f} | Dưới 0.1 ms |
 | **Áp dụng chính sách end-to-end (Server → Agent)** | **{p_e2['samples']}** | **{p_e2['p50_ms']:.3f}** | **{p_e2['p95_ms']:.3f}** | **{p_e2['max_ms']:.3f}** | **{p_e2['mean_ms']:.3f}** | **Đạt vượt mức yêu cầu ≤ 60.000 ms (60s)** |
 
-- **Tài nguyên tiến trình:** CPU lúc rảnh = **{m4.get('cpu_idle_percent', 0.0)}%** · CPU lúc cao điểm burst = **{m4.get('cpu_peak_percent', 0.0)}%** · RAM (RSS) lúc rảnh = **{m4.get('process_rss_idle_mb', 0.0)} MiB** → lúc cao điểm (kèm cả Server test in-process) = **{m4.get('process_rss_peak_mb', 0.0)} MiB**.
+### 4.3. Bảng kết quả thực đo CPU & RAM của Agent ({ci['samples']} mẫu mỗi phép đo)
+
+| Tài nguyên tiến trình Agent | Số mẫu | p50 | p95 | Max | Mean |
+|---|---:|---:|---:|---:|---:|
+| CPU lúc rảnh (idle, thang 0–100%) | {ci['samples']} | {ci['p50_pct']:.2f}% | {ci['p95_pct']:.2f}% | {ci['max_pct']:.2f}% | {ci['mean_pct']:.2f}% |
+| CPU lúc cao điểm (peak burst, thang 0–100%) | {cp['samples']} | {cp['p50_pct']:.2f}% | {cp['p95_pct']:.2f}% | {cp['max_pct']:.2f}% | {cp['mean_pct']:.2f}% |
+| RAM (RSS) lúc rảnh (idle) | {ri['samples']} | {ri['p50_mb']:.2f} MiB | {ri['p95_mb']:.2f} MiB | {ri['max_mb']:.2f} MiB | {ri['mean_mb']:.2f} MiB |
+| RAM (RSS) lúc cao điểm (peak burst) | {rp['samples']} | {rp['p50_mb']:.2f} MiB | {rp['p95_mb']:.2f} MiB | {rp['max_mb']:.2f} MiB | {rp['mean_mb']:.2f} MiB |
 
 ---
 
@@ -239,8 +250,11 @@ def render_markdown_to_pdf(md_text: str, out_pdf: Path) -> int:
         if y + need > BOT_Y:
             img, draw, y = new_page()
 
-    for raw_line in md_text.splitlines():
-        line = raw_line.rstrip()
+    raw_lines = md_text.splitlines()
+    idx_line = 0
+    while idx_line < len(raw_lines):
+        line = raw_lines[idx_line].rstrip()
+        idx_line += 1
         if line.startswith("```"):
             in_code = not in_code
             y += 6
@@ -277,19 +291,50 @@ def render_markdown_to_pdf(md_text: str, out_pdf: Path) -> int:
 
         clean = line.replace("**", "").replace("`", "")
         if clean.startswith("|") and clean.endswith("|"):
-            cells = [c.strip() for c in clean.strip("|").split("|")]
-            if all(set(c) <= set("-: ") for c in cells):
-                continue
-            row_txt = "  |  ".join(cells)
-            wrapped = textwrap.wrap(row_txt, width=106) or [""]
-            ensure_space(len(wrapped) * 20 + 8)
-            is_hdr = any(k in cells[0] for k in ("Phương án", "#", "Hạng mục đo", "Kịch bản sự cố"))
-            bg = "#eeecfc" if is_hdr else "#fafafe"
-            draw.rectangle([MARGIN_X, y - 2, W - MARGIN_X, y + len(wrapped) * 20 + 2], fill=bg, outline=line_col)
-            for wl in wrapped:
-                draw.text((MARGIN_X + 8, y + 1), wl, fill=ink, font=f["bold"] if is_hdr else f["small"])
-                y += 20
-            y += 4
+            # Gom toàn bộ bảng Markdown để vẽ dạng lưới đa cột chuẩn xác
+            tbl_rows: list[list[str]] = []
+            cur_ln = clean
+            while True:
+                cells = [c.strip() for c in cur_ln.strip("|").split("|")]
+                if not all(set(c) <= set("-: ") for c in cells):
+                    tbl_rows.append(cells)
+                if idx_line < len(raw_lines):
+                    nxt = raw_lines[idx_line].rstrip().replace("**", "").replace("`", "")
+                    if nxt.startswith("|") and nxt.endswith("|"):
+                        cur_ln = nxt
+                        idx_line += 1
+                        continue
+                break
+            if tbl_rows:
+                ncols = max(len(r) for r in tbl_rows)
+                tbl_w = W - 2 * MARGIN_X
+                # Tính độ rộng cột theo tỷ lệ độ dài nội dung (có giới hạn tối thiểu)
+                weights = [max(6, min(38, max((len(r[c]) if c < len(r) else 0) for r in tbl_rows))) for c in range(ncols)]
+                sum_w = sum(weights) or 1
+                col_ws = [max(56, int(tbl_w * w / sum_w)) for w in weights]
+                # Khớp chính xác tổng chiều rộng bảng
+                col_ws[-1] += tbl_w - sum(col_ws)
+                for r_i, row in enumerate(tbl_rows):
+                    is_hdr = (r_i == 0)
+                    font_use = f["bold"] if is_hdr else f["small"]
+                    wrapped_cols = []
+                    for c_i in range(ncols):
+                        txt = row[c_i] if c_i < len(row) else ""
+                        char_cap = max(8, int((col_ws[c_i] - 12) / 6.8))
+                        wrapped_cols.append(textwrap.wrap(txt, width=char_cap) or [""])
+                    max_lines = max(len(wlines) for wlines in wrapped_cols)
+                    row_h = max_lines * 18 + 8
+                    ensure_space(row_h + 2)
+                    bg = "#eeecfc" if is_hdr else ("#ffffff" if r_i % 2 == 1 else "#fafafe")
+                    cx = MARGIN_X
+                    for c_i in range(ncols):
+                        cw = col_ws[c_i]
+                        draw.rectangle([cx, y, cx + cw, y + row_h], fill=bg, outline=line_col)
+                        for l_i, wl in enumerate(wrapped_cols[c_i]):
+                            draw.text((cx + 6, y + 4 + l_i * 18), wl, fill=ink, font=font_use)
+                        cx += cw
+                    y += row_h
+                y += 8
             continue
 
         wrapped = textwrap.wrap(clean, width=104) or [""]

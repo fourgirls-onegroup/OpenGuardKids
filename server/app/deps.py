@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from .db import get_db
-from .models import Child, Device, Parent, Session as SessionRow, utcnow
+from .models import Child, Device, DeviceReset, Parent, Session as SessionRow, utcnow
 from .security import decode_access_token, sha256
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
@@ -89,3 +89,10 @@ def scoped_child_or_me(db: Session, who: Principal, child_id: str) -> Child:
     if child_id == "me" and who.kind == "child-view":
         child_id = who.child_id
     return scoped_child(db, who, child_id)
+
+def require_current_data(db: Session, who: Principal, request: Request) -> None:
+    """Kiểm tra sau khi lấy khóa ghi SQLite, trước commit để chặn cả lô đang truyền khi xóa."""
+    marker = db.get(DeviceReset, who.id)
+    if marker and marker.reset_id != request.headers.get("x-ogk-reset"):
+        db.rollback()
+        raise HTTPException(409, "Cần đồng bộ lệnh xóa trước khi gửi dữ liệu")

@@ -51,6 +51,13 @@ class Device(Base):
     last_seen: Mapped[datetime | None]
     applied_policy_version: Mapped[int] = mapped_column(default=0)
 
+class DeviceReset(Base):
+    """Mốc xóa gần nhất, tồn tại độc lập với thời hạn lưu lệnh."""
+    __tablename__ = "device_reset"
+    device_id: Mapped[str] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"), primary_key=True)
+    reset_id: Mapped[str] = mapped_column(String(32))
+
+
 class PairingCode(Base):
     __tablename__ = "pairing_code"
     id: Mapped[int] = mapped_column(primary_key=True)
