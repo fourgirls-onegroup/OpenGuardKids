@@ -209,7 +209,7 @@ class LinkHandle:
             self._missing_since = None
             self._last_restart_try = None
             return False
-        if self._activated:
+        if self._activated and self._tray_restarter is None:
             return True  # mất các ping sau khi đã chạy, không chờ thêm một chu kỳ khởi động
         now = self._mono()
         if self._missing_since is None:
