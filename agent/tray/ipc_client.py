@@ -10,7 +10,7 @@ import uuid
 from collections import deque
 from typing import Callable, Optional, Protocol
 
-READ_METHODS = {"get_status", "get_usage_today", "get_block_reason", "get_rules_changelog",
+READ_METHODS = {"get_status", "get_report_summary", "get_usage_today", "get_block_reason", "get_rules_changelog",
                 "get_collected_fields", "get_request_status", "ping_tray"}
 
 
@@ -244,11 +244,20 @@ class IpcClient:
         try:
             return self.call(method, params)
         except (IpcUnavailable, IpcTimeout):
-            self.pending.append((method, params))  # deque(maxlen) tự bỏ cái cũ nhất
+            with self._lock:
+                self.pending.append((method, params))
             return None
+
+    def clear_pending(self):
+        with self._lock:
+            self.pending.clear()
 
     def flush(self) -> int:
         """Gửi lại hàng đợi (gọi khi nối lại được). Trả về số lệnh đã gửi. Server loại trùng nhờ client_request_id."""
+        with self._lock:
+            return self._flush_locked()
+
+    def _flush_locked(self):
         sent = 0
         while self.pending:
             method, params = self.pending[0]

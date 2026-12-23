@@ -9,7 +9,7 @@ from ..audit import write_audit
 from ..db import get_db
 from ..deps import Principal, current_parent, scoped_child
 from ..hub import hub
-from ..models import ChildRequest, Command, Device, DeviceReset, Event, Parent, RewardTask, utcnow
+from ..models import ChildRequest, Command, DailyUsage, Device, DeviceReset, Event, Parent, RewardTask, utcnow
 from ..ratelimit import sensitive_limiter
 from ..schemas import DeleteDataIn
 from ..security import verify_pw
@@ -36,6 +36,7 @@ def _delete_data(child_id: str, body: DeleteDataIn, request: Request,
     n_tasks = db.execute(delete(RewardTask)
                          .where(RewardTask.child_id == child.id)).rowcount
     if dev_ids:                                                # giữ lại lệnh đang chờ
+        db.execute(delete(DailyUsage).where(DailyUsage.device_id.in_(dev_ids)))
         db.execute(delete(Command).where(Command.device_id.in_(dev_ids),
                                          (Command.status != "pending") | (Command.type == "wipe_cache")))
 

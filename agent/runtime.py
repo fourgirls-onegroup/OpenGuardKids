@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Callable
 
 from agent.app_controller import PsutilTerminator, WtsLocker, WtsNotifier
-from agent.core import AgentConfig, AgentCore
+from agent.core import AgentConfig, AgentCore, _atomic_write
+from agent.dns_proxy.secrets_protect import CredentialProtectionError
 from agent.policy_verify import key_from_b64
 from agent.process_manager import PsutilSource
 
@@ -21,6 +22,58 @@ def default_data_dir() -> Path:
     if override:
         return Path(override)
     return Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData")) / "OpenGuardKids"
+
+def secure_agent_directory(data_dir: Path) -> None:
+    """Thư mục cấu hình riêng, chỉ cấp thêm quyền đọc cho token của Tray."""
+    from agent.dns_proxy.storage import secure_data_directory
+    ipc = data_dir / "ipc"
+    for path in (data_dir, ipc):
+        if path.is_symlink() or (path.exists() and getattr(path.stat(), "st_file_attributes", 0) & 0x400):
+            raise PermissionError("Không dùng liên kết làm thư mục cấu hình")
+    secure_data_directory(data_dir, enforce=True)
+    secure_data_directory(ipc, enforce=True)
+    if os.name == "nt":
+        from agent.dns_proxy.storage import _run_icacls
+        r = _run_icacls(["icacls", str(ipc), "/grant:r", "*S-1-5-32-545:(OI)(CI)RX"])
+        if r.returncode:
+            raise PermissionError("Không cấp được quyền đọc token cho Tray")
+
+
+def verify_data_acl(data_dir: Path) -> None:
+    """Từ chối thư mục cấu hình có quyền cấp thêm ngoài SYSTEM và Administrators."""
+    if os.name != "nt":
+        return
+    import win32security as sec
+    paths = [data_dir, *data_dir.iterdir()]
+    ipc = data_dir / "ipc"
+    if ipc.is_dir():
+        paths.extend(ipc.iterdir())
+    for path in paths:
+        if path.is_symlink() or getattr(path.stat(), "st_file_attributes", 0) & 0x400:
+            raise PermissionError(f"Không dùng liên kết trong thư mục cấu hình: {path.name}")
+        if path.is_dir() and path not in (data_dir, data_dir / "ipc"):
+            continue
+        info = sec.GetNamedSecurityInfo(str(path), sec.SE_FILE_OBJECT, sec.DACL_SECURITY_INFORMATION)
+        acl = info.GetSecurityDescriptorDacl()
+        if acl is None:
+            raise PermissionError("Thư mục cấu hình chưa đặt ACL.")
+        trusted = {"S-1-5-18", "S-1-5-32-544"}
+        full = set()
+        for i in range(acl.GetAceCount()):
+            head, mask, *rest = acl.GetAce(i)
+            if head[0] != sec.ACCESS_ALLOWED_ACE_TYPE:
+                continue
+            sid = sec.ConvertSidToStringSid(rest[-1])
+            if sid in trusted:
+                if mask & 0x1F01FF == 0x1F01FF:
+                    full.add(sid)
+                continue
+            if path in (ipc, ipc / "ipc.token") and sid == "S-1-5-32-545" and mask & ~0x1200A9 == 0:
+                continue
+            raise PermissionError(f"Quyền truy cập quá rộng tại {path.name}. Hãy kiểm tra lại ACL.")
+        if not trusted.issubset(full):
+            raise PermissionError(f"Thiếu quyền hệ thống tại {path.name}.")
+
 
 def setup_logging(data_dir: Path, level: int = logging.INFO) -> logging.Logger:
     """Dịch vụ không có cửa sổ console, nên mọi thứ phải ghi vào tệp nhật ký xoay vòng."""
@@ -46,10 +99,17 @@ def load_config(data_dir: Path) -> tuple[AgentConfig, dict]:
     except (OSError, ValueError) as e:
         raise ConfigError(f"Không đọc được {path}: {e}")
     try:
+        from agent.integration import _protect_token, _unprotect_token
+        key, migrate = _unprotect_token(raw["device_key_b64"])
         cfg = AgentConfig(device_id=str(raw["device_id"]), child_id=str(raw["child_id"]),
-                          device_key=key_from_b64(raw["device_key_b64"]), data_dir=data_dir,
+                          device_key=key_from_b64(key), data_dir=data_dir,
                           offset_hours=int(raw.get("offset_hours", 7)),
                           track_app_usage=bool(raw.get("track_app_usage", True)))
+        if migrate:
+            raw["device_key_b64"] = _protect_token(key)
+            _atomic_write(path, json.dumps(raw, indent=2))
+    except (CredentialProtectionError, OSError) as e:
+        raise ConfigError("Không đọc hoặc bảo vệ được khóa thiết bị") from e
     except (KeyError, ValueError, TypeError) as e:
         raise ConfigError(f"config.json thiếu hoặc sai trường: {e!r}")
     opts = {"lock_mode": raw.get("lock_mode", "log"), "notify_mode": raw.get("notify_mode", "wts"),

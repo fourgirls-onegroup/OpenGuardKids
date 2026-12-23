@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from sqlalchemy import ForeignKey, Index, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -50,6 +50,14 @@ class Device(Base):
     revoked: Mapped[bool] = mapped_column(default=False)
     last_seen: Mapped[datetime | None]
     applied_policy_version: Mapped[int] = mapped_column(default=0)
+
+class DailyUsage(Base):
+    """Tổng giây hoạt động tính từ lần xóa gần nhất, một dòng mỗi máy và ngày Việt Nam."""
+    __tablename__ = "daily_usage"
+    device_id: Mapped[str] = mapped_column(ForeignKey("device.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True, index=True)
+    seconds: Mapped[int]
+
 
 class DeviceReset(Base):
     """Mốc xóa gần nhất, tồn tại độc lập với thời hạn lưu lệnh."""

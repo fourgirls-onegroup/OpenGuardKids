@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import Literal
+from datetime import date, datetime
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -98,6 +98,8 @@ class ClockAnomalyIn(Strict):
 class HeartbeatIn(Strict):
     status: str = Field(max_length=20)
     quota_used_sec: int = Field(ge=0, le=86400)
+    usage_by_day: dict[date, Annotated[int, Field(strict=True, ge=0, le=86400)]] = Field(
+        default_factory=dict, max_length=90)
     policy_version: int = Field(ge=0)
     agent_time: datetime | None = None        # để server đo độ lệch đồng hồ (M6)
     agent_monotonic: float | None = None

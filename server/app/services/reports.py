@@ -3,7 +3,7 @@ from datetime import date, datetime, time, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..models import Event, utcnow
+from ..models import DailyUsage, Device, Event, utcnow
 
 VN_OFFSET = timedelta(hours=7)        # Việt Nam là UTC+7, không có giờ mùa hè
 VN_SQL = "+7 hours"
@@ -27,13 +27,23 @@ def _days(d_from: date, d_to: date):
 def daily_usage(db: Session, child_id: str, d_from: date, d_to: date) -> list[dict]:
     start, end = utc_range(d_from, d_to)
     day = func.date(Event.ts, VN_SQL)
-    rows = db.execute(
-        select(day, func.coalesce(func.sum(Event.duration_sec), 0))
+    # Bộ đếm hoạt động là nguồn chuẩn. Máy cũ chỉ có sự kiện ứng dụng,
+    # nên thay thế theo từng cặp (máy, ngày), không cộng hai nguồn với nhau.
+    by_device = {(device, d): int(s) for device, d, s in db.execute(
+        select(Event.device_id, day, func.sum(Event.duration_sec))
         .where(Event.child_id == child_id, Event.type == "app_stop",
                Event.ts >= start, Event.ts < end)
-        .group_by(day).order_by(day)).all()
-    got = {d: int(s) for d, s in rows}
-    return [{"day": d.isoformat(), "seconds": got.get(d.isoformat(), 0)}
+        .group_by(Event.device_id, day))}
+    for device, local_day, seconds in db.execute(
+            select(DailyUsage.device_id, DailyUsage.day, DailyUsage.seconds)
+            .join(Device, Device.id == DailyUsage.device_id)
+            .where(Device.child_id == child_id, DailyUsage.day.between(d_from, d_to))):
+        by_device[(device, local_day.isoformat())] = seconds
+    got: dict[str, list[int]] = {}
+    for (_, local_day), seconds in by_device.items():
+        got.setdefault(local_day, []).append(seconds)
+    return [{"day": d.isoformat(), "seconds": sum(got.get(d.isoformat(), [])),
+             "max_device_seconds": max(got.get(d.isoformat(), []), default=0)}
             for d in _days(d_from, d_to)]
 
 def weekly_usage(days: list[dict]) -> list[dict]:

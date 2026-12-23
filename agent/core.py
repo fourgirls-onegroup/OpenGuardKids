@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 
 from agent.ogk_common.signing import verify
+from agent.local_store import DB_NAME, Outbox
 
 from agent.app_controller import (AppController, Locker, Notifier, StepReport, Terminator,
                                   safe_subject)
@@ -49,58 +50,6 @@ def _read_json(path: Path):
     except (OSError, ValueError):
         return None
 
-# ---------------------------------------------------------------- hàng đợi sự kiện
-class Outbox:
-    """Hàng đợi sự kiện chờ gửi lên máy chủ (mỗi dòng một JSON). Bộ gửi đọc bằng peek(), gửi xong gọi ack()."""
-    MAX_LINES = 20000
-
-    def __init__(self, path: Path):
-        self._path = path
-        self._count = len(self._read())
-
-    def _read(self) -> list[dict]:
-        items = []
-        try:
-            with open(self._path, encoding="utf-8") as f:
-                for line in f:
-                    try:
-                        items.append(json.loads(line))
-                    except ValueError:
-                        continue                        # dòng cuối bị cắt do mất điện: bỏ qua
-        except OSError:
-            pass
-        return items
-
-    def _rewrite(self, items: list[dict]) -> None:
-        _atomic_write(self._path, "".join(json.dumps(i, ensure_ascii=False) + "\n" for i in items))
-        self._count = len(items)
-
-    def append(self, item: dict) -> None:
-        with open(self._path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(item, ensure_ascii=False) + "\n")
-        self._count += 1
-        if self._count > self.MAX_LINES:                # đầy: bỏ bớt 10% cũ nhất
-            items = self._read()
-            self._rewrite(items[len(items) // 10:])
-
-    def peek(self, n: int = 500) -> list[dict]:
-        return self._read()[:n]
-
-    def ack(self, uids) -> int:
-        uids = set(uids)
-        items = self._read()
-        keep = [i for i in items if i.get("uid") not in uids]
-        if len(keep) != len(items):
-            self._rewrite(keep)
-        return len(items) - len(keep)
-
-    def clear(self) -> None:
-        self._rewrite([])
-
-    def __len__(self) -> int:
-        return self._count
-
-# ---------------------------------------------------------------- lõi agent
 class AgentCore:
     def __init__(self, cfg: AgentConfig, activity: ActivitySource, source: ProcessSource,
                  terminator: Terminator, notifier: Notifier, locker: Locker,
@@ -123,11 +72,12 @@ class AgentCore:
             foreground_pid=getattr(activity, "foreground_pid", None),
         )
         self.controller.import_group_used(self._state.get("group_used", {}))
-        self.outbox = Outbox(cfg.data_dir / "outbox.jsonl")
+        self.outbox = Outbox(cfg.data_dir / DB_NAME, self.counter.now)
 
         self.on_wipe = None
         self._doc = None
         self._last_verdict = None
+        self.active_seconds = 0.0
         self._last_tick = mono()
         self._last_save = mono()
         self._anomalies: list = []
@@ -154,15 +104,21 @@ class AgentCore:
         self.controller.set_policy(doc)
 
     def _load_saved_policy(self) -> None:
-        payload = _read_json(self._policy_path)
-        if payload is None:
-            return
         try:
+            payload = self.outbox.load_policy()
+            legacy = payload is None
+            if legacy:
+                payload = _read_json(self._policy_path)
+            if payload is None:
+                return
             doc = verify_signed_policy(payload, self.cfg.device_key, current_version=self.policy_version,
                                        expected_child_id=self.cfg.child_id)
         except (PolicyError, ValueError, TypeError) as e:
             self.load_error = type(e).__name__          # tệp bị sửa hoặc bị thay bằng bản cũ: bỏ qua
             return
+        if legacy:
+            self.outbox.save_policy(payload)
+            self._policy_path.unlink(missing_ok=True)
         self._install(doc)
         self._state["policy_version"] = max(self.policy_version, doc.version)   # nâng mốc chống hạ phiên bản
 
@@ -170,8 +126,9 @@ class AgentCore:
         """Nhận gói {'doc','sig'} từ máy chủ. Chỉ áp khi chữ ký đúng; sai thì ném PolicyError."""
         doc = verify_signed_policy(payload, self.cfg.device_key, current_version=self.policy_version,
                                    expected_child_id=self.cfg.child_id)
+        self.outbox.save_policy(payload)
+        self._policy_path.unlink(missing_ok=True)
         self._install(doc)
-        _atomic_write(self._policy_path, json.dumps(payload, ensure_ascii=False))
         self._state["policy_version"] = doc.version
         self.save_state()
         return doc
@@ -182,21 +139,28 @@ class AgentCore:
         dt = max(0.0, m - self._last_tick)
         self._last_tick = m
         locked, idle = self.activity.sample()
-        active = is_active(locked, idle)
+        # Giây vừa trôi qua vẫn thuộc khoảng nghỉ nếu nhịp này đúng mốc hết nghỉ.
+        paused = self.enforcer.is_paused(self.counter.now() - timedelta(seconds=dt))
+        active = is_active(locked, idle) and not paused
+        self.outbox.maintain()
         if self._last_verdict is not None and self._last_verdict.lock:
             active = False                               # đang bị khóa thì không đếm giờ
-        self.counter.tick(active)
+        credited = self.counter.tick(active)
+        self.active_seconds += credited
         now = self.counter.now()
         verdict = self.enforcer.update(now, self.counter.used_today_sec())
         self._last_verdict = verdict
-        rep = self.controller.step(now, verdict, dt, active)
+        rep = self.controller.step(now, verdict, dt, active, credited=credited)
         self._record(rep.events, now)
         if rep.killed:
             blk = rep.killed[-1]
             reason = ("Ba/Mẹ đã chặn ứng dụng này" if blk.rule.action == "block"
                       else f"Đã hết giờ cho nhóm “{blk.rule.group}” hôm nay")
             set_at = self._doc.issued_at.isoformat() if self._doc else ""
-            self.last_block = {"subject": safe_subject(blk.rule.name), "rule_id": blk.rule.name,
+            app_name = safe_subject(blk.rule.name)
+            if not app_name.endswith(".exe"):
+                app_name = app_name[:249] + ".exe"
+            self.last_block = {"subject": app_name, "rule_id": blk.rule.name,
                                "set_by": "Ba/Mẹ", "set_at": set_at, "reason": reason}
         self._anomalies += self.counter.drain_anomalies()
         if m - self._last_save >= self.cfg.save_every_sec:
@@ -208,7 +172,7 @@ class AgentCore:
             self.outbox.append({
                 "uid": uuid.uuid4().hex,
                 "event": {
-                    "ts": now.astimezone(timezone.utc).isoformat(),
+                    "ts": (ev.at_utc or now).astimezone(timezone.utc).isoformat(),
                     "device_id": self.cfg.device_id,
                     "child_id": self.cfg.child_id,
                     "type": ev.type,
@@ -229,6 +193,9 @@ class AgentCore:
         cid, typ = doc.get("id"), doc.get("type")
         if not isinstance(cid, str) or typ not in COMMAND_TYPES:
             return "bad_format"
+        if typ == "wipe_cache" and cid == self.reset_id:
+            self.save_state()
+            return "duplicate"
         if cid in self._state.get("applied_commands", []):
             return "duplicate"                           # lệnh gửi lại: không làm lần hai
         now = self.counter.now()
@@ -258,7 +225,10 @@ class AgentCore:
         elif typ == "wipe_cache":
             self.outbox.clear()                          # xóa sự kiện chờ gửi; GIỮ số giờ đã dùng hôm nay
             self.last_block = None
-            self.controller.clear_activity()
+            self.counter.clear_history()
+            self.active_seconds = 0.0
+            self.controller.clear_activity(self.counter.today())
+            self.enforcer.clear_history(self.counter.today())
             self._anomalies.clear()
             if self.on_wipe:
                 self.on_wipe()
@@ -285,6 +255,7 @@ class AgentCore:
         return {
             "status": status,
             "quota_used_sec": min(self.counter.used_today_sec(), 86400),
+            "usage_by_day": self.counter.report_seconds(),
             "policy_version": self.policy_version,
             "agent_time": self._wall().isoformat(),
             "agent_monotonic": self._mono(),

@@ -137,6 +137,7 @@ class NetGuard:
         self._alerts: list[str] = []
         self._seen_safe_mode = False
         self._stop = threading.Event()
+        self._dns_change = threading.Lock()
         self._thread: threading.Thread | None = None
 
     def _push_alert(self, tag: str) -> None:
@@ -202,7 +203,11 @@ class NetGuard:
                     or any(a != "::1" for a in (cfg.get("ipv6") or []))
                 ]
                 if drifted:
-                    fixed = fix_dns(drifted)
+                    with self._dns_change:
+                        # Đọc cấu hình có thể mất vài giây. Không sửa DNS sau khi đã dừng.
+                        if self._stop.is_set() or self._is_paused():
+                            return report
+                        fixed = fix_dns(drifted)
                     report["dns_fixed"].extend(fixed)
                     for name in drifted:
                         tag = f"dns_tamper:{name[:32]}"
@@ -224,6 +229,8 @@ class NetGuard:
             disable_fn = disable_fn or win_dns.disable_adapter
         try:
             for item in get_details():
+                if self._stop.is_set() or self._is_paused():
+                    return report
                 name = str(item.get("name") or "")
                 desc = str(item.get("description") or "")
                 if is_vpn_adapter(name, desc):
@@ -245,6 +252,8 @@ class NetGuard:
             try:
                 procs: list[ProcInfo] = src.list()
                 for proc in procs:
+                    if self._stop.is_set() or self._is_paused():
+                        return report
                     if proc.name.casefold() not in KNOWN_VPN_PROCESSES:
                         continue
                     res = term.terminate(proc)
@@ -300,6 +309,9 @@ class NetGuard:
 
     def stop(self) -> None:
         self._stop.set()
+        with self._dns_change:
+            pass  # Chờ thao tác đang ghi hoàn tất trước khi khôi phục DNS gốc.
         if self._thread is not None:
             self._thread.join(timeout=3.0)
-            self._thread = None
+            if not self._thread.is_alive():
+                self._thread = None

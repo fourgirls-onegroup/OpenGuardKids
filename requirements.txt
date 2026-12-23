@@ -10,7 +10,8 @@ cryptography             # AES-GCM mã hóa trường nhạy cảm
 PyJWT                    # module `jwt`; KHÔNG cài gói tên `jwt`
 
 # --- Agent + Tray (Windows) ---
-httpx                    # agent gọi server; TestClient của FastAPI cũng cần
+httpx                    # Agent gọi server và kiểm thử tích hợp
+httpx2>=2.0.0,<3         # FastAPI / Starlette TestClient
 websockets               # agent nhận lệnh khẩn qua WebSocket
 dnslib>=0.9.26           # DNS proxy cục bộ 127.0.0.1:53 (F2)
 psutil                   # liệt kê/tắt tiến trình

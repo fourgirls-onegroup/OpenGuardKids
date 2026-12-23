@@ -6,6 +6,7 @@ import jwt
 from fastapi import (APIRouter, Depends, HTTPException, Request, WebSocket,
                      WebSocketDisconnect)
 from sqlalchemy import select, update
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -16,7 +17,9 @@ from ..db import SessionLocal, get_db
 from ..deps import (Principal, current_device, current_parent, scoped_child,
                     scoped_device)
 from ..hub import hub
-from ..models import Command, Device, DeviceReset, utcnow
+from ..models import Command, DailyUsage, Device, DeviceReset, utcnow
+from ..config import settings
+from ..services.reports import VN_OFFSET
 from ..schemas import CommandCreateIn
 from ..security import decode_access_token
 from ..services.commands import command_out, pending_commands
@@ -118,8 +121,22 @@ def heartbeat(body: HeartbeatIn, request: Request,
 
     pol = ensure_policy(db, dev.child_id)
     cmds = pending_commands(db, dev.id)
+    db.flush()  # tuần tự hóa ghi với lệnh xóa trước khi đọc mốc gần nhất
     marker = db.get(DeviceReset, dev.id)
-    if marker and request.headers.get("x-ogk-reset") != marker.reset_id and not any(
+    stale = marker and request.headers.get("x-ogk-reset") != marker.reset_id
+    if not stale and body.usage_by_day:
+        today = (now + VN_OFFSET).date()
+        rows = [{"device_id": dev.id, "day": day, "seconds": seconds}
+                for day, seconds in body.usage_by_day.items()
+                if 0 <= (today - day).days < min(settings.RETENTION_DAYS, 90)]
+        if rows:
+            # Gửi lại sau mất mạng hoặc nhận sai thứ tự không làm giảm/tăng gấp đôi tổng.
+            stmt = insert(DailyUsage).values(rows)
+            db.execute(stmt.on_conflict_do_update(
+                index_elements=[DailyUsage.device_id, DailyUsage.day],
+                set_={"seconds": stmt.excluded.seconds},
+                where=stmt.excluded.seconds > DailyUsage.seconds))
+    if stale and not any(
             c.id == marker.reset_id for c in cmds):
         # Máy offline quá TTL hoặc mất state sau một lần khôi phục. Ký lại cùng mã xóa.
         cmds.append(Command(id=marker.reset_id, device_id=dev.id, type="wipe_cache",

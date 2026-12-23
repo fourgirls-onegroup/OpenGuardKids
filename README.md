@@ -11,7 +11,7 @@ OpenGuard Kids là hệ thống client–server phân tán hỗ trợ phụ huyn
 
 | Nguyên tắc | Biểu hiện thực tế trong mã nguồn |
 |---|---|
-| **NT1 — Trẻ biết mình đang được hỗ trợ** | Biểu tượng khay hệ thống (`agent/tray/main.py`) luôn hiển thị khi agent chạy (không có nút Ẩn/Thoát), hiện thông báo khi khởi động; Agent tự dừng nếu Tray vắng mặt quá 120 giây (`tray_missing_stop_sec`). |
+| **NT1 — Trẻ biết mình đang được hỗ trợ** | Biểu tượng khay hệ thống (`agent/tray/main.py`) luôn hiển thị khi agent chạy (không có nút Ẩn/Thoát), hiện thông báo khi khởi động; Agent chỉ bắt đầu sau khi Tray báo đã hiện biểu tượng. Khi có phiên mở khóa, Agent chờ tối đa 20 giây lúc khởi động, dừng sau 15 giây mất tín hiệu khi đang chạy (`tray_missing_stop_sec`). |
 | **NT2 — Tối thiểu dữ liệu** | Chỉ thu thập đúng 7 trường sự kiện (`ts`, `device_id`, `child_id`, `type`, `subject`, `duration_sec`, `policy_id`) với `subject` là tên ứng dụng hoặc **tên miền cấp hai** (`registrable_domain`). **Không** lưu URL đầy đủ, tiêu đề cửa sổ, nội dung gõ phím, ảnh chụp màn hình, tin nhắn hay email. |
 | **NT3 — Trẻ có tiếng nói** | Nút **Xin thêm giờ** và **Em nghĩ trang này bị chặn nhầm** trên Tray (`agent/tray/ui.py`) gửi yêu cầu tới phụ huynh, có mã theo dõi và nhận phản hồi trực tiếp. |
 | **NT4 — Mọi hành động phải giải thích được** | Khi chặn ứng dụng, chặn website hoặc khóa máy, hệ thống hiển thị rõ tên mục bị chặn, lý do và ai đặt luật (`Ba/Mẹ` hoặc `Hệ thống`), không im lặng hay giả lỗi mạng. |
@@ -83,7 +83,7 @@ python -m pip install -r requirements.txt
 ```powershell
 python server\gen_keys.py | Out-File -Encoding utf8 keys.ps1
 . .\keys.ps1
-$env:OGK_COOKIE_SECURE = "0"     # Chỉ đặt 0 khi chạy HTTP thử nghiệm trên localhost/LAN; HTTPS bỏ dòng này
+$env:OGK_COOKIE_SECURE = "0"     # Chỉ đặt 0 khi thử HTTP trên 127.0.0.1; HTTPS bỏ dòng này
 python -m server.migrate
 python -m server.seed --reset
 ```
@@ -113,23 +113,25 @@ Mở trình duyệt truy cập **http://127.0.0.1:8000/** (tự chuyển hướn
 2. Mở **PowerShell 2 (Run as Administrator)** tại thư mục dự án:
 ```powershell
 .\.venv\Scripts\Activate.ps1
+$env:OGK_ALLOW_LOCAL_HTTP = "1"  # chỉ thử trên máy này, dùng cùng cửa sổ khi chạy debug
 python -m agent.pair --server http://127.0.0.1:8000 --code <MÃ_8_KÝ_TỰ> --reset
 ```
 > Mặc định `--lock-mode log` (chỉ ghi log khi đến giờ khóa để an toàn khi chấm/demo). Nếu muốn khóa màn hình Windows thật (`WTSDisconnectSession`), thêm `--lock-mode wts --lock-limit 2`.
 
-3. Khóa quyền NTFS ACL cho `C:\ProgramData\OpenGuardKids` (yêu cầu F5 — tài khoản trẻ chỉ đọc được `ipc\ipc.token`, không đọc/sửa được `config.json`, `link.json`, SQLite DB):
-```powershell
-$d = "C:\ProgramData\OpenGuardKids"
-New-Item -ItemType Directory -Force "$d\ipc" | Out-Null
-icacls $d /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
-icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
-```
+3. Agent tự đặt quyền ghi cho SYSTEM và Administrators khi ghép đôi và khởi động. Tài khoản trẻ chỉ cần đọc tệp token IPC. Để kiểm tra quyền trên Windows, chạy hai lệnh sau.
+
+~~~powershell
+icacls "$env:ProgramData\OpenGuardKids"
+icacls "$env:ProgramData\OpenGuardKids\ipc"
+~~~
 
 ### Bước 5: Khởi động OGK-Agent + DNS Proxy (1 phút)
 Trong **PowerShell 2 (Run as Administrator)**:
 ```powershell
-# Chế độ Real Test đầy đủ (tự trỏ DNS Windows -> 127.0.0.1/::1 và tự trả về DHCP khi nhấn Ctrl+C;
+# Chế độ Real Test đầy đủ (tự trỏ DNS Windows -> 127.0.0.1/::1 và khôi phục cấu hình DNS ban đầu khi nhấn Ctrl+C;
 # đồng thời khóa màn hình Windows thật tối đa 2 lần để an toàn khi thử):
+# Mở Tray ở bước 6 trước hoặc trong vòng 20 giây sau khi chạy lệnh dưới.
+$env:OGK_ALLOW_LOCAL_HTTP = "1"  # duy nhất cho lab trên 127.0.0.1
 python agent\service.py debug --auto-dns --lock-mode wts --lock-limit 2
 ```
 *(Nếu chỉ muốn chạy thử an toàn không khóa màn hình thật và không đổi DNS hệ thống, chạy gọn `python agent\service.py debug`.)*
@@ -138,7 +140,7 @@ Bạn sẽ thấy log xác nhận lần lượt:
 - `Đang nghe báo cáo không-thao-tác ở 127.0.0.1:47653`
 - `IPC cho Tray đã mở`
 - `DNS Proxy đã chạy tại 127.0.0.1:53`
-- `Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: Wi-Fi (sẽ tự khôi phục DHCP khi dừng)`
+- `Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: Wi-Fi (sẽ tự khôi phục DNS ban đầu khi dừng)`
 - `Đồng bộ với http://127.0.0.1:8000 mỗi 60s`
 
 > **Lưu ý khi test chặn miền trực tiếp trên Chrome / Edge (F2 — DoH):** Chrome và Edge bật sẵn **Secure DNS (DNS-over-HTTPS)** theo mặc định nên có thể bỏ qua DNS cục bộ `127.0.0.1:53`. Để trình duyệt đi qua bộ lọc OpenGuard Kids, hãy chạy thêm 1 lệnh (PowerShell Administrator) rồi khởi động lại trình duyệt:
@@ -150,7 +152,7 @@ Bạn sẽ thấy log xác nhận lần lượt:
 *(Hoặc cài làm **Windows Service thật** chạy dưới `LocalSystem` — xem chi tiết tại [agent/README.md](agent/README.md).)*
 
 ### Bước 6: Khởi động Tray UI (1 phút)
-> **Quan trọng (NT1/F5):** Phải mở Tray UI trong vòng **120 giây** sau khi chạy Agent, nếu không Agent sẽ tự dừng theo cơ chế chống chạy lén (`tray_missing_stop_sec = 120`).
+> **Quan trọng (NT1/F5):** Phải mở Tray UI trong vòng **20 giây** sau khi chạy Agent, nếu không Agent sẽ tự dừng theo cơ chế chống chạy lén (`tray_missing_stop_sec = 20`).
 
 Mở **PowerShell 3 (tài khoản thường)** tại thư mục dự án:
 ```powershell
@@ -171,8 +173,8 @@ Phần này hướng dẫn kiểm chứng **trực tiếp trên hệ thống đa
    - Đổi **Hạn mức ngày thường** (và **Cuối tuần** nếu đang là T7/CN) thành `3` phút → bấm **Lưu chính sách**.
 2. Quan sát:
    - Trong ≤ 60 giây, log Agent hiển thị cập nhật chính sách mới và hover biểu tượng Tray thấy `Còn lại: 3 phút` (hoặc `2 phút`).
-   - Khi còn 1 phút: Tray hiện cửa sổ cảnh báo **Sắp hết giờ**.
-   - Nếu đột ngột hạ quota xuống `0` hoặc bỏ tô ô khung giờ hiện tại → bấm **Lưu chính sách**: trẻ được cấp **60 giây ân hạn** để lưu bài trước khi khóa (cửa sổ đếm ngược 60s).
+   - Trong phút cuối, cửa sổ lưu bài đếm ngược theo Agent. Nếu phụ huynh cộng giờ đủ để thoát phút cuối, cửa sổ đóng. Hạn mức 3 phút vẫn kết thúc ở giây 180.
+   - Khi đang sử dụng mà hạn mức bị giảm đột ngột đến mức hết giờ và chưa có cảnh báo một phút, Agent cho 60 giây lưu bài. Khi khung lịch bị cấm, Agent khóa trong 5 giây. Lệnh khóa ngay cũng có hiệu lực ngay.
    - Khi khóa: log Agent ghi `[lock_mode=log] ĐÁNG LẼ khóa máy ở đây` (hoặc khóa màn hình thật nếu ghép với `--lock-mode wts --lock-limit 2`).
 3. **Kiểm tra chống chỉnh đồng hồ (F1/M6):**
    - Lùi đồng hồ Windows 3 giờ (hoặc chỉnh lệch > 5 phút).
@@ -233,7 +235,7 @@ Hoặc kiểm tra cả UDP và TCP bằng công cụ có sẵn:
 ```powershell
 python -m agent.win_dns status          # Kiểm tra card mạng đã trỏ 127.0.0.1/::1 chưa và trạng thái DoH Chrome/Edge
 python -m agent.win_dns enable          # Tự trỏ IPv4=127.0.0.1, IPv6=::1 cho mọi card mạng đang bật
-python -m agent.win_dns disable         # Trả DNS về tự động (DHCP) và flush cache
+python -m agent.win_dns disable         # Khôi phục cấu hình DNS gốc và flush cache
 python -m agent.win_dns disable-doh     # Tắt DoH mặc định của Chrome/Edge qua Policy (khởi động lại trình duyệt)
 python -m agent.win_dns restore-doh     # Gỡ Policy DoH sau khi test
 ```
@@ -265,13 +267,13 @@ Kiểm chứng các kịch bản vượt rào M3:
 5. **Truy cập trực tiếp bằng địa chỉ IP & Lọc theo đường dẫn HTTP:** HTTP/HTTPS Proxy (`127.0.0.1:8080`) chặn truy cập IP công khai trực tiếp (`http://93.184.216.34/`, `CONNECT 93.184.216.34:443`), lọc theo đường dẫn HTTP (`OGK_BLOCKED_PATHS`), kiểm tra thụ động TLS SNI (không MITM) và trả trang HTML 403 tiếng Việt (NT4 + Tổng đài 111).
 6. **Tắt Tray UI trong Task Manager:** Với `--tray-auto-restart` (mặc định bật khi chạy Windows Service), Agent ghi nhận `tray_hidden` và tự khởi chạy lại Tray minh bạch trong phiên người dùng; nếu thực sự không thể hiển thị biểu tượng quá 120s thì Agent tự dừng theo nguyên tắc F5 chống chạy lén.
 7. **Safe Mode:** Khi Windows khởi động vào Safe Mode (`SM_CLEANBOOT != 0`), Agent phát hiện và báo `safe_mode_boot` lên Dashboard; tùy chọn đăng ký dịch vụ chạy trong *Safe Mode with Networking* bằng `python -m agent.win_dns safeboot-enable`.
-8. Khi bấm `Ctrl+C` dừng Agent debug, phiên WFP động (`FWPM_SESSION_FLAG_DYNAMIC`) tự hủy ngay trong nhân Windows, DNS về DHCP, System Proxy và chính sách DoH được khôi phục tự động.
+8. Khi bấm `Ctrl+C` dừng Agent debug, phiên WFP động (`FWPM_SESSION_FLAG_DYNAMIC`) tự hủy ngay trong nhân Windows, DNS về cấu hình gốc, System Proxy và chính sách DoH được khôi phục tự động.
 
 ### Test 6 — Bảo mật: Chống IDOR, Khóa sau 5 lần sai mật khẩu, Chống chạy lén & Xóa dữ liệu (F3/F5)
 1. **Chống IDOR:** Mở tab ẩn danh, đăng nhập bằng `khac@ogk.local` / `DemoOGK-2026!`. Thử gọi URL `/policy/children/<child_id_của_Bé_An>` → server trả `404` (không lộ dữ liệu nhà khác).
 2. **Khóa tài khoản sau 5 lần sai:** Nhập sai mật khẩu 5 lần liên tiếp → lần thứ 6 server trả `429` khóa tạm 15 phút.
-3. **Chống chạy lén (NT1/F5):** Tắt tiến trình `Tray UI` → sau 120 giây, `OGK-Agent` tự ghi cảnh báo và **tự dừng dịch vụ** (không bao giờ chạy ngầm không có biểu tượng).
-4. **Xóa toàn bộ dữ liệu của con tôi (F3/NT2):** Trên Dashboard → tab **Tổng quan** → bấm **Xóa toàn bộ dữ liệu của con tôi** → nhập mật khẩu `DemoOGK-2026!`. Dữ liệu trên server bị xóa sạch và lệnh `wipe_cache` được đẩy xuống máy trẻ xóa sạch `outbox.jsonl`, `requests.json` và bảng `dns_cache`.
+3. **Chống chạy lén (NT1/F5):** Tắt tiến trình `Tray UI` → sau khoảng 15 giây trong phiên mở khóa, `OGK-Agent` tự ghi cảnh báo và **tự dừng dịch vụ** (không bao giờ chạy ngầm không có biểu tượng).
+4. **Xóa toàn bộ dữ liệu của con tôi (F3/NT2):** Trên Dashboard → tab **Tổng quan** → bấm **Xóa toàn bộ dữ liệu của con tôi** → nhập mật khẩu `DemoOGK-2026!`. Máy chủ xóa lịch sử và gửi lệnh dọn hàng đợi, dữ liệu DNS, yêu cầu và các ngày cũ đến từng máy. Máy ngoại tuyến xử lý khi kết nối lại. Bộ đếm hạn mức hôm nay được giữ để tránh tự cấp lại giờ.
 
 ### Test 7 — Gỡ cài đặt hợp pháp (F4)
 Trong **PowerShell (Administrator)**:
@@ -279,7 +281,7 @@ Trong **PowerShell (Administrator)**:
 .\.venv\Scripts\python.exe -m agent.uninstall --restore-dns "Wi-Fi"
 ```
 - Nhập sai email/mật khẩu phụ huynh → bị từ chối (`403`), dữ liệu cục bộ giữ nguyên, ghi `device_uninstall_denied` vào nhật ký.
-- Nhập đúng `demo@ogk.local` / `DemoOGK-2026!` → thu hồi thiết bị + refresh token, ghi `device_uninstall` vào nhật ký kiểm toán, dừng/gỡ service, trả DNS về DHCP và dọn sạch tệp cục bộ.
+- Nhập đúng `demo@ogk.local` / `DemoOGK-2026!` → thu hồi thiết bị + refresh token, ghi `device_uninstall` vào nhật ký kiểm toán, dừng/gỡ service, khôi phục cấu hình DNS ban đầu và dọn sạch tệp cục bộ.
 
 ---
 
@@ -302,14 +304,19 @@ Agent sẽ bắt buộc TLS 1.2+ và từ chối kết nối nếu chứng chỉ
 
 ## 7. Kiểm thử tự động, Mô phỏng E2E & Đo hiệu năng M4
 
+Khi cập nhật, chạy `python -m server.migrate` trước khi khởi động lại máy chủ. Bảng `daily_usage` lưu tổng giây theo máy và ngày Việt Nam từ nhịp đồng bộ. Ngày cũ chưa có bộ đếm vẫn dùng dữ liệu thời lượng ứng dụng. Dashboard và Tray cùng hiển thị tổng thời gian trên các máy và thời gian của máy dùng nhiều nhất. Vòng tròn so sánh máy dùng nhiều nhất với hạn mức cơ bản trước giờ thưởng. Top 10 chỉ gán thời lượng cho ứng dụng đang dùng nếu xác định được.
+
+Xem [hướng dẫn nghiệm thu Windows](agent/README.md#7-kiểm-tra-trên-windows) để kiểm tra tài khoản Standard User, dịch vụ, DNS và độ chính xác trong một giờ. Dịch vụ áp dụng chính sách DoH cùng lớp bảo vệ mạng khi DNS cục bộ hoạt động ở cổng 53. Chạy `python -m agent.uninstall --resume` nếu cần hoàn tất khôi phục sau một lần gỡ đã được máy chủ xác nhận.
+
+
 ### 7.1. Chạy toàn bộ bộ kiểm thử tự động (`pytest`)
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -v
 ```
 Bộ kiểm thử gồm hơn 600 test case (đạt 100% pass trên Windows 10/11), chia 3 nhóm:
-- `tests/server/`: Xác thực Argon2id, khóa sau 5 lần sai, RBAC 3 vai trò (`parent`, `child-view`, `admin`), chống IDOR, AES-GCM, HMAC-SHA256, retention 90 ngày, gỡ cài đặt hợp pháp, migration, ghép đôi/DPAPI, và 6 kịch bản tích hợp E2E (`T1`–`T6` trong `tests/server/test_e2e_flow.py`).
+- `tests/server/`: Xác thực Argon2id, khóa sau 5 lần sai, RBAC 3 vai trò (`parent`, `child-view`, `admin`), chống IDOR, AES-GCM, HMAC-SHA256, retention 90 ngày, gỡ cài đặt hợp pháp, migration, ghép đôi/DPAPI, và 7 kịch bản tích hợp E2E (`T1`–`T7` trong `tests/server/test_e2e_flow.py`).
 - `tests/agent/`: `AgentCore`, `ScreenTimeCounter` (anti-clock-tampering), `PolicyEnforcer` (7×48, cảnh báo 10/5/1p, ân hạn 60s, chế độ tạm nghỉ 2h), `AppController` (SHA-256 matching, ngân sách nhóm, `app_start`/`app_stop`).
-- `tests/dns/`: DNS Proxy UDP/TCP, chặn tên miền & subdomain, bảng 200 miền phân loại + 50/10 miền kiểm thử công khai an toàn (0% nội dung người lớn), SafeSearch, DoH/canary, SQLite cache/queue, DPAPI/ACL.
+- `tests/dns/`: DNS Proxy UDP/TCP, chặn tên miền & subdomain, bộ 200 miền gốc cùng 234 mục bổ sung trong `agent/data/public_categories.json`, 50 miền công khai kiểm thử và 10 miền mô phỏng trung tính (0% nội dung người lớn), SafeSearch, DoH/canary, SQLite cache/queue, DPAPI/ACL.
 
 ### 7.2. Chạy mô phỏng End-to-End 17 bước (có báo cáo JSON)
 ```powershell

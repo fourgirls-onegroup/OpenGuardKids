@@ -31,11 +31,18 @@ _BLOCK_REASONS = {
 
 
 def load_base_snapshot(seed_path: Path | None = None) -> PolicySnapshot:
-    """Nạp bảng phân loại 200 tên miền mặc định làm nền cho DNS filter."""
+    """Nạp nhóm miền công khai bổ sung và bộ kiểm thử 200 miền."""
     path = seed_path or DEFAULT_SEED_PATH
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
         pol = dict(raw.get("policy") or {})
+        categories = {}
+        if path == DEFAULT_SEED_PATH:
+            try:
+                categories.update(json.loads(path.with_name("public_categories.json").read_text(encoding="utf-8")))
+            except (OSError, ValueError, TypeError):
+                logging.getLogger("ogk.agent.dns").warning("Không tải được bảng bổ sung, giữ bộ miền gốc")
+        categories.update(pol.get("domain_categories") or {})
         cat_pol = {
             k: ("allow" if v == "budget" else v)
             for k, v in (pol.get("category_policy") or {}).items()
@@ -44,7 +51,7 @@ def load_base_snapshot(seed_path: Path | None = None) -> PolicySnapshot:
             blocked_domains=list(pol.get("blocked_domains") or []),
             allowed_domains=list(pol.get("allowed_domains") or []),
             exempt_domains=sorted(set(MANDATORY_EXEMPT_DOMAINS) | set(pol.get("exempt_domains") or [])),
-            domain_categories=dict(pol.get("domain_categories") or {}),
+            domain_categories=categories,
             category_policy=cat_pol or {"uncategorized": "allow"},
             safe_search_mappings=dict(pol.get("safe_search_mappings") or DEFAULT_SAFE_SEARCH_MAPPINGS),
             doh_endpoints=list(pol.get("doh_endpoints") or sorted(DEFAULT_DOH_ENDPOINTS)),
@@ -93,6 +100,15 @@ class DnsBridge:
         if self._extra_blocked:
             base_snapshot.blocked_domains = sorted(set(base_snapshot.blocked_domains) | set(self._extra_blocked))
         self.policy_manager = PolicyManager(self.store, self.domain_filter, base_snapshot)
+        # Bổ sung miền mới cho máy đã cài. Giữ nhãn tùy chỉnh, phiên bản,
+        # thời hạn và toàn bộ luật đã nhận từ phụ huynh, kể cả khi đang offline.
+        snapshot = self.policy_manager.snapshot
+        merged = {**base_snapshot.domain_categories, **snapshot.domain_categories}
+        if merged != snapshot.domain_categories:
+            previous = snapshot.to_dict()
+            previous["domain_categories"] = merged
+            self.policy_manager.update(previous, self.policy_manager.version)
+            self.store.clear_cache()
 
         cfg = DNSProxyConfig(
             bind_host=bind_host,

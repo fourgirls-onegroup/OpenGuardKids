@@ -14,10 +14,15 @@ from pathlib import Path
 
 from agent.integration import DEFAULT_TRAY_MISSING_STOP_SEC, build_ssl_context, save_link
 from agent.runtime import default_data_dir
+from agent.integration import _protect_token, validate_endpoint
+from agent.core import _atomic_write
+from agent.dns_proxy.secrets_protect import CredentialProtectionError
 
 STATE_FILES = (
     "state.json",
     "outbox.jsonl",
+    "activity.sqlite3",
+    "activity.sqlite3-journal",
     "policy.json",
     "requests.json",
     "openguard_dns.sqlite3",
@@ -42,8 +47,9 @@ def machine_fingerprint() -> str:
 
 def _http_post(url, body, ca):
     import httpx
+    validate_endpoint(url, ca)
     verify = build_ssl_context(ca)
-    r = httpx.post(url, json=body, verify=verify, timeout=10.0)
+    r = httpx.post(url, json=body, verify=verify, timeout=10.0, trust_env=False)
     try:
         return r.status_code, r.json()
     except ValueError:
@@ -54,13 +60,19 @@ def pair(server, code, data_dir, ca=None, name=None, lock_mode="log", notify_mod
          lock_limit=None, reset=False, post=_http_post, sync_interval=60,
          tray_missing_stop_sec=DEFAULT_TRAY_MISSING_STOP_SEC) -> dict:
     data_dir = Path(data_dir)
+    if (data_dir / "uninstall-approved.json").exists():
+        raise PairError("Cần hoàn tất gỡ bằng agent.uninstall --resume trước khi ghép lại.")
     if (data_dir / "config.json").exists() and not reset:
         raise PairError(f"Máy này đã ghép đôi ({data_dir}). Thêm --reset để ghép lại (xóa trạng thái cũ).")
     server = server.rstrip("/")
     try:
+        # Kiểm tra bảo vệ trước khi tiêu thụ mã ghép đôi chỉ dùng một lần.
+        _protect_token("ogk-credential-check")
         status, data = post(server + "/enroll/redeem",
                             {"code": code.strip().upper(), "fingerprint": machine_fingerprint(),
                              "device_name": (name or socket.gethostname())[:80]}, ca)
+    except CredentialProtectionError as e:
+        raise PairError("Không thể bảo vệ thông tin ghép đôi") from e
     except Exception as e:
         raise PairError(f"Không kết nối được máy chủ {server}: {e}")
     if status == 400:
@@ -69,16 +81,20 @@ def pair(server, code, data_dir, ca=None, name=None, lock_mode="log", notify_mod
         raise PairError(f"Máy chủ từ chối (HTTP {status}).")
 
     data_dir.mkdir(parents=True, exist_ok=True)
-    for n in STATE_FILES:
-        (data_dir / n).unlink(missing_ok=True)
-    cfg = {"device_id": data["device_id"], "child_id": data["child_id"], "device_key_b64": data["device_key"],
+    try:
+        protected_key = _protect_token(data["device_key"])
+    except CredentialProtectionError as exc:
+        raise PairError("Không thể bảo vệ khóa thiết bị. Không lưu thông tin ghép đôi.") from exc
+    cfg = {"device_id": data["device_id"], "child_id": data["child_id"], "device_key_b64": protected_key,
            "lock_mode": lock_mode, "notify_mode": notify_mode}
     if lock_limit:
         cfg["dev_lock_limit"] = lock_limit
-    (data_dir / "config.json").write_text(json.dumps(cfg, indent=2), encoding="utf-8")
     save_link(data_dir, {"server_url": server, "ca_file": str(Path(ca).resolve()) if ca else None,
                          "access_token": data["access_token"], "refresh_token": data["refresh_token"],
                          "sync_interval": sync_interval, "tray_missing_stop_sec": tray_missing_stop_sec})
+    for n in STATE_FILES:
+        (data_dir / n).unlink(missing_ok=True)
+    _atomic_write(data_dir / "config.json", json.dumps(cfg, indent=2))
     return cfg
 
 
@@ -96,8 +112,12 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     data_dir = Path(a.data_dir) if a.data_dir else default_data_dir()
     try:
+        from agent.runtime import verify_data_acl, secure_agent_directory
+        validate_endpoint(a.server, a.ca)
+        secure_agent_directory(data_dir)
+        verify_data_acl(data_dir)
         cfg = pair(a.server, a.code, data_dir, a.ca, a.name, a.lock_mode, a.notify_mode, a.lock_limit, a.reset)
-    except PairError as e:
+    except (PairError, ValueError, OSError, CredentialProtectionError) as e:
         print("LỖI:", e)
         return 1
     print(f"Đã ghép đôi. device_id={cfg['device_id'][:8]}... | thư mục: {data_dir}")

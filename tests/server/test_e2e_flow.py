@@ -1,4 +1,4 @@
-"""5 kịch bản integration: Dashboard -> Server -> Agent -> Tray (IPC).
+"""7 kịch bản integration: Dashboard -> Server -> Agent -> Tray (IPC).
 
 Mỗi test ghi: Đầu vào / Kết quả mong đợi / Kết quả thực tế (in ra bằng print, chạy `pytest -s` để thấy,
 dùng số liệu này cho phụ lục M4/M5). Heartbeat trong test là 1 giây (đặt OGK_E2E_HEARTBEAT_SEC=60 để chạy đúng 60 giây).
@@ -8,7 +8,7 @@ import time
 import pytest
 
 from agent.process_manager import ProcInfo
-from tests.server.e2e_harness import Resp, Rig, wait_until
+from tests.server.e2e_harness import HEARTBEAT_SEC, Resp, Rig, wait_until
 from tests.server.helpers import PW, bearer, create_child, pair, register_login
 
 
@@ -96,7 +96,7 @@ def test_t1_policy_change_reaches_tray_and_is_audited(rig_factory):
     mine = rig.D.get("/audit/children/me", headers=bearer(rig.tok)).json()["items"]   # NT5
     assert any(i["action"] == "policy_update" and "45" in i["summary"] for i in mine)
     assert all("ip" not in i for i in mine)                                # trẻ không thấy IP phụ huynh
-    print(f"\n[M4] T1 độ trễ dashboard -> Tray: {latency:.2f}s (heartbeat test = 1s)")
+    print(f"\n[M4] T1 độ trễ dashboard -> Tray: {latency:.2f}s (heartbeat test = {HEARTBEAT_SEC:g}s)")
 
 
 def test_t2_urgent_commands_within_5s_via_websocket(live_rig):

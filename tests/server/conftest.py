@@ -52,3 +52,9 @@ def new_client():
     yield make
     for c in clients:
         c.__exit__(None, None, None)
+
+@pytest.fixture(autouse=True)
+def protected_test_storage(monkeypatch):
+    # Trên máy không có DPAPI, dùng khóa AES-GCM tạm riêng cho từng ca.
+    if os.name != "nt":
+        monkeypatch.setenv("OPENGUARD_STORAGE_KEY", os.urandom(32).hex())

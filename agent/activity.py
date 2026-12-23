@@ -70,6 +70,7 @@ class IdleReceiver:
         self._fg_pid: int | None = None
         self._last_recv: float | None = None
         self._last_seq: int | None = None
+        self._session: int | None = None
         self._sock: socket.socket | None = None
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
@@ -107,7 +108,8 @@ class IdleReceiver:
             if act == NO_SESSION or session != act:
                 return False                       # không phải phiên đang điều khiển máy
         with self._lock:
-            stale = self._last_recv is None or now - self._last_recv > STALE_SEC
+            stale = (self._last_recv is None or self._session != session
+                     or now - self._last_recv > STALE_SEC)
             if not stale and seq <= self._last_seq:
                 return False                       # gói phát lại
             prev = 0.0 if stale else self._idle
@@ -116,22 +118,24 @@ class IdleReceiver:
             fg = msg.get("fg_pid")
             if isinstance(fg, int) and not isinstance(fg, bool) and fg > 0:
                 self._fg_pid = fg
-            elif "fg_pid" in msg:
+            else:
                 self._fg_pid = None
-            self._last_recv, self._last_seq = now, seq
+            self._last_recv, self._last_seq, self._session = now, seq, session
         return True
 
     def idle(self, now: float | None = None) -> float:
         now = self._clock() if now is None else now
         with self._lock:
-            if self._last_recv is None or now - self._last_recv > STALE_SEC:
+            if (self._last_recv is None or now - self._last_recv > STALE_SEC
+                    or (self._active is not None and self._session != self._active())):
                 return 0.0                         # mất tín hiệu: coi như đang dùng máy
             return self._idle
 
     def foreground_pid(self, now: float | None = None) -> int | None:
         now = self._clock() if now is None else now
         with self._lock:
-            if self._last_recv is None or now - self._last_recv > STALE_SEC:
+            if (self._last_recv is None or now - self._last_recv > STALE_SEC
+                    or (self._active is not None and self._session != self._active())):
                 return None
             return self._fg_pid
 

@@ -143,17 +143,17 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
   <div class="banner" id="banner"><div class="ey" data-i="eye"></div><p id="bTxt">Bé xem được đúng bộ số liệu này trên máy của bé.</p><span class="sp"></span><button class="go" id="bGo">Xem như bé</button><button class="x" id="bX" aria-label="Đóng">✕</button></div>
   <div class="grid3">
     <div class="card stats">
-      <div class="st"><i data-i="clock"></i><div><b id="sUsed"></b><span>Phút đã dùng hôm nay</span></div></div>
-      <div class="st"><i data-i="target"></i><div><b id="sQuota"></b><span>Hạn mức hôm nay (phút)</span></div></div>
-      <div class="st"><i data-i="bars"></i><div><b id="sWeek"></b><span>Phút trong 7 ngày</span></div></div>
+      <div class="st"><i data-i="clock"></i><div><b id="sUsed"></b><span>Phút dùng máy hôm nay</span></div></div>
+      <div class="st"><i data-i="target"></i><div><b id="sQuota"></b><span>Hạn mức mỗi máy (phút)</span></div></div>
+      <div class="st"><i data-i="bars"></i><div><b id="sWeek"></b><span>Phút dùng máy trong 7 ngày</span></div></div>
       <div class="st"><i data-i="ban"></i><div><b id="sBlock"></b><span>Lần bị chặn</span></div></div>
       <div class="st"><i data-i="msg"></i><div><b id="sReq"></b><span>Yêu cầu đang chờ</span></div></div>
     </div>
     <div class="card">
-      <div class="ch"><div><h3>Mức dùng hôm nay</h3><p>So với hạn mức của ngày hôm nay. Chỉ lưu tên ứng dụng, tên miền, thời lượng, giữ 90 ngày.</p></div><div style="display:flex;gap:14px;flex-wrap:wrap"><button class="lnk" id="exportCsv">Tải CSV</button><button class="lnk" id="exportPdf">Tải báo cáo PDF</button></div></div>
+      <div class="ch"><div><h3>Mức dùng hôm nay</h3><p>Tổng thời gian hoạt động đã đồng bộ trên các máy. Vòng tròn so sánh máy dùng nhiều nhất với hạn mức cơ bản của một máy. Top 10 chỉ tính khi xác định được ứng dụng đang dùng.</p></div><div style="display:flex;gap:14px;flex-wrap:wrap"><button class="lnk" id="exportCsv">Tải CSV</button><button class="lnk" id="exportPdf">Tải báo cáo PDF</button></div></div>
       <div class="cb"><div class="own">
         <div class="dw"><div class="donut" id="ring"></div><div class="dc"><b id="sPct"></b><span><span id="sUsed2"></span> / <span id="sQuota2"></span> phút</span></div></div>
-        <div class="tp"><h4>Top 10 ứng dụng</h4><div id="topApps"></div></div></div>
+        <div class="tp"><h4>Top 10 ứng dụng · 7 ngày</h4><div id="topApps"></div></div></div>
         <div class="leg"><span><i style="background:var(--lime)"></i>Đã dùng</span><span><i style="background:var(--lav)"></i>Còn lại</span></div></div>
     </div>
     <div class="card">
@@ -163,8 +163,8 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
     </div>
   </div>
   <div class="grid2">
-    <div class="card"><div class="ch"><h3>Thời gian sử dụng (phút)</h3><div class="seg"><button id="cD" class="on">Theo ngày</button><button id="cW">Theo tuần</button></div></div><div class="cb"><div class="chart" id="chart"></div></div></div>
-    <div class="card"><div class="ch"><h3>Top 10 tên miền</h3></div><div class="cb" id="topDom"></div></div>
+    <div class="card"><div class="ch"><h3>Thời gian dùng máy (phút)</h3><div class="seg"><button id="cD" class="on">Theo ngày</button><button id="cW">Theo tuần</button></div></div><div class="cb"><div class="chart" id="chart"></div></div></div>
+    <div class="card"><div class="ch"><h3>Top 10 tên miền · 7 ngày</h3></div><div class="cb" id="topDom"></div></div>
   </div>
   <div class="card childOnly" style="margin-top:22px">
     <div class="ch"><div><h3>Ứng dụng này ghi nhận gì về em?</h3><p>Giải thích đơn giản dành cho em (minh bạch NT1, NT2, NT5, NT6)</p></div></div>
@@ -187,7 +187,7 @@ table{border-collapse:collapse;width:100%;font-size:.9rem}th,td{text-align:left;
     </div>
   </div>
   <div class="row edit" style="margin-top:22px"><button class="bad" id="wipe">Xóa toàn bộ dữ liệu của con tôi</button></div>
-  <div id="wipeBox" class="note edit" hidden>Việc này xóa dữ liệu trên máy chủ và trong bộ nhớ đệm của máy bé, không hoàn tác được. Nhập lại mật khẩu để xác nhận:
+  <div id="wipeBox" class="note edit" hidden>Lịch sử trên máy chủ sẽ bị xóa vĩnh viễn. Các máy của bé sẽ dọn dữ liệu ngay khi kết nối và giữ bộ đếm hạn mức hôm nay. Nhập mật khẩu để xác nhận.
     <div class="row"><input type="password" id="wipePw" autocomplete="current-password"><button class="bad" id="wipeOk">Xóa dữ liệu</button><button id="wipeNo">Hủy</button></div></div>
 </section>
 
@@ -428,13 +428,14 @@ function drawReport(daily,apps,doms,blocks){
   const qs=[pol.policy.quota_weekday_min,pol.policy.quota_weekend_min];
   const todayKey=daily.to||new Date().toLocaleDateString('sv'),wdNow=(new Date(todayKey+'T00:00:00').getDay()+6)%7;
   const td=daily.days.find(d=>d.day===todayKey),used=td?Math.round(td.seconds/60):0,quota=qs[wdNow>=5?1:0];
-  const pct=quota?Math.round(used/quota*100):0;
+  const busiest=td?(td.max_device_seconds??td.seconds):0;
+  const pct=quota?Math.round(busiest/(60*quota)*100):0;
   [$('ring'),$('topRing')].forEach(r=>r.style.setProperty('--p',Math.min(pct,100)));$('ring').style.setProperty('--c',pct>=100?'var(--warn)':'var(--lime)');
-  $('sPct').textContent=pct+'%';$('topPct').textContent=pct+'%';$('sUsed').textContent=used;$('sQuota').textContent=quota;$('sUsed2').textContent=used;$('sQuota2').textContent=quota;
-  $('sWeek').textContent=week.reduce((a,b)=>a+b,0);$('sBlock').textContent=blocks.total_apps+blocks.total_domains;$('sReq').textContent=pendingN;$('aBA').textContent=blocks.total_apps;$('aBD').textContent=blocks.total_domains;$('aPend').textContent=pendingN;
+  $('sPct').textContent=pct+'%';$('topPct').textContent=pct+'%';$('sUsed').textContent=used;$('sQuota').textContent=quota;$('sUsed2').textContent=Math.round(busiest/60);$('sQuota2').textContent=quota;
+  $('sWeek').textContent=Math.round(daily.days.reduce((n,d)=>n+d.seconds,0)/60);$('sBlock').textContent=blocks.total_apps+blocks.total_domains;$('sReq').textContent=pendingN;$('aBA').textContent=blocks.total_apps;$('aBD').textContent=blocks.total_domains;$('aPend').textContent=pendingN;
   const mx=Math.max(...week,...qs,1);
   $('chart').innerHTML=daily.days.map((d,i)=>{const dt=new Date(d.day+'T00:00:00'),wd=(dt.getDay()+6)%7,m=week[i];
-    return `<div title="${esc(d.day)}"><i class="${m>qs[wd>=5?1:0]?'over':''}" style="height:${m/mx*120}px"></i>${days[wd]}<br>${m}</div>`}).join('');
+    return `<div title="${esc(d.day)}"><i class="${(d.max_device_seconds??d.seconds)>60*qs[wd>=5?1:0]?'over':''}" style="height:${m/mx*120}px"></i>${days[wd]}<br>${m}</div>`}).join('');
   people($('topApps'),apps);bars($('topDom'),doms,'count','lần');
 }
 document.addEventListener('click',guard(async e=>{const b=e.target.closest('[data-cmd]');if(!b)return;
@@ -446,7 +447,10 @@ document.addEventListener('click',guard(async e=>{const b=e.target.closest('[dat
 $('wipe').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');$('wipeBox').hidden=false};$('wipeNo').onclick=()=>$('wipeBox').hidden=true;
 $('wipeOk').onclick=guard(async()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');if(!$('wipePw').value)return toast('Hãy nhập mật khẩu');
   const r=await api('POST',`/children/${encodeURIComponent(cur.id)}/data/delete`,{password:$('wipePw').value});
-  $('wipePw').value='';$('wipeBox').hidden=true;toast(`Đã xóa ${r.events_deleted} sự kiện; lệnh xóa bộ nhớ đệm đã gửi tới máy bé`);await load()});
+  $('wipePw').value='';$('wipeBox').hidden=true;
+  const waiting=(r.devices_notified||[]).filter(d=>!d.pushed).length;
+  toast('Đã xóa '+r.events_deleted+' sự kiện trên máy chủ. '+(waiting?waiting+' máy sẽ nhận lệnh xóa khi kết nối lại.':'Đã gửi lệnh dọn dữ liệu.'));
+  await load()});
 $('exportCsv').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.csv`;a.click()};
 $('exportPdf').onclick=()=>{if(!cur)return toast('Hãy thêm hồ sơ bé trước');const a=document.createElement('a');a.href=`/reports/children/${encodeURIComponent(cur.id)}/export.pdf`;a.click()};
 
@@ -521,10 +525,9 @@ function drawReq(list){
 }
 $('reqList').onclick=guard(async e=>{const b=e.target.closest('button[data-a]');if(!b)return;
   const box=b.closest('.req'),r=await api('POST',`/requests/${box.dataset.id}/decision`,{status:b.dataset.a,reply:box.querySelector('.rep').value||null});
-  if(r.kind==='unblock'&&r.status==='approved'&&box.dataset.sub&&DOM.test(box.dataset.sub)&&!box.dataset.sub.endsWith('.exe')){pol.policy.domain_rules[box.dataset.sub]='allow';await savePol();return}
   if(r.kind==='more_time'&&r.status==='approved')
     toast(r.command_pushed?`Đã cộng ${r.minutes??15} phút cho bé`:'Máy bé đang ngoại tuyến: giờ sẽ được cộng khi máy kết nối lại (trong 10 phút)');
-  else toast(r.status==='approved'?'Đã duyệt. Nếu muốn mở trang này, hãy thêm vào danh sách miễn chặn':'Đã từ chối');
+  else toast(r.status==='approved'?'Đã duyệt và cập nhật chính sách cho phép trên các máy của bé.':'Đã từ chối');
   curTab='req';await load()});
 
 /* ---- Thiết bị ---- */

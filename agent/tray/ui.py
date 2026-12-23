@@ -9,7 +9,10 @@ HELP_111 = "Cần người giúp? Gọi 111 (Tổng đài quốc gia bảo vệ 
 
 
 def fmt_duration(sec: int) -> str:
-    m = max(0, int(sec)) // 60
+    sec = max(0, int(sec))
+    if sec < 60:
+        return f"{sec} giây"
+    m = sec // 60
     return f"{m // 60} giờ {m % 60} phút" if m >= 60 else f"{m} phút"
 
 
@@ -59,22 +62,34 @@ def show_eye_break(app):
     win.after(25000, lambda: win.winfo_exists() and win.destroy())
 
 
-def show_grace(app, seconds: int):
-    win = _top(app, "Chuẩn bị khóa máy", 440, 200)
-    lbl = tk.Label(win, font=("Segoe UI", 30, "bold"))
-    lbl.pack(pady=15)
-    tk.Label(win, text="Đã hết giờ dùng máy. Em hãy lưu lại việc đang làm nhé, máy sắp khóa.",
-             font=FONT, wraplength=400, justify="center").pack()
+def close_grace(app):
+    win = getattr(app, "_grace_window", None)
+    if win is not None and win.winfo_exists():
+        win.destroy()
+    app._grace_window = None
 
-    def tick(left):
+
+def show_grace(app, seconds: int):
+    close_grace(app)
+    win = _top(app, "Lưu bài trước khi máy khóa", 460, 240)
+    app._grace_window = win
+    lbl = tk.Label(win, font=("Segoe UI", 30, "bold"))
+    lbl.pack(pady=12)
+    tk.Label(win, text="Em hãy lưu bài nhé. Máy sắp khóa theo lịch hoặc giờ Ba/Mẹ đặt.",
+             font=FONT, wraplength=410, justify="center").pack()
+    ttk.Button(win, text="Xin thêm giờ", command=lambda: show_request(app)).pack(pady=12)
+    lbl.config(text=f"{seconds} giây")
+
+    def update():
         if not win.winfo_exists():
             return
+        left = app.status.get("grace_remaining_sec")
+        if left is None:
+            close_grace(app)
+            return
         lbl.config(text=f"{left} giây")
-        if left > 0:
-            win.after(1000, tick, left - 1)
-        else:
-            win.destroy()
-    tick(seconds)
+        win.after(250, update)
+    win.after(1500, update)
 
 
 def show_block(app, subject=None, locked_info=None):
@@ -104,7 +119,7 @@ def show_block(app, subject=None, locked_info=None):
 
         def show(st):
             names = {"pending": "Đã gửi cho Ba/Mẹ. Đang chờ trả lời...",
-                     "approved": "Ba/Mẹ đã đồng ý xem xét yêu cầu của em!",
+                     "approved": "Ba/Mẹ đã đồng ý và cập nhật quy tắc cho em!",
                      "denied": "Ba/Mẹ chưa đồng ý lần này."}
             text = names.get(st.get("status"), "...") if st else "Không tìm thấy yêu cầu."
             if st and st.get("reply"):
@@ -209,7 +224,7 @@ def show_transparency(app):
                        ("rules", "Ba/Mẹ đổi luật")):
         f = tk.Frame(win)
         nb.add(f, text=title)
-        if key == "today":
+        if key in ("today", "rules"):
             scroll = ttk.Scrollbar(f)
             scroll.pack(side="right", fill="y")
             txt = tk.Text(f, font=("Consolas", 11), wrap="word", yscrollcommand=scroll.set,
@@ -223,8 +238,8 @@ def show_transparency(app):
             tabs[key] = tk.Label(f, text="Đang tải...", font=FONT, justify="left", anchor="nw", wraplength=600)
             tabs[key].pack(fill="both", expand=True, padx=15, pady=15)
 
-    def _set_today_text(content: str):
-        w = tabs["today"]
+    def _set_text(content: str, tab="today"):
+        w = tabs[tab]
         if not w.winfo_exists():
             return
         w.config(state="normal")
@@ -251,13 +266,18 @@ def show_transparency(app):
         top_apps = summary.get("top_apps") or []
         top_doms = summary.get("top_domains") or []
 
-        total_min = round(int(daily.get("total_seconds", 0)) / 60)
+        total_min = (int(daily.get("total_seconds", 0)) + 30) // 60
         ba = int(blocks.get("total_apps", 0))
         bd = int(blocks.get("total_domains", 0))
         lines.append(f"7 ngày gần nhất: {total_min} phút | Chặn ứng dụng: {ba} lần | Chặn trang web: {bd} lần")
 
         days = daily.get("days") or []
         if days:
+            lines.append(f"Hôm nay em đã dùng máy {fmt_duration(days[-1].get('seconds', 0))}.")
+            longest = days[-1].get("max_device_seconds")
+            if longest is not None:
+                lines.append(f"Máy em dùng lâu nhất hôm nay: {fmt_duration(longest)}.")
+            lines.append("Tổng giờ tính trên các máy, kể cả khi chưa biết em dùng ứng dụng nào.")
             lines.append("\n--- Thời gian theo ngày (7 ngày gần nhất) ---")
             mx_d = max((d.get("seconds", 0) for d in days), default=1) or 1
             for d in days:
@@ -268,32 +288,43 @@ def show_transparency(app):
         weeks = weekly.get("weeks") or []
         if weeks:
             lines.append("\n--- Tổng thời gian theo tuần ---")
-            for w in weeks[-4:]:
+            for w in weeks:
                 lines.append(f"  Tuần {w.get('week_start', '')}: {fmt_duration(int(w.get('seconds', 0)))}")
 
-        lines.append("\n--- Top 10 ứng dụng hôm nay ---")
-        if top_apps:
-            mx_a = max((a.get("seconds", 0) for a in top_apps), default=1) or 1
-            for idx, a in enumerate(top_apps[:10], 1):
+        for period, apps, domains in (
+            ("hôm nay", summary.get("today_apps", []), summary.get("today_domains", [])),
+            ("7 ngày gần nhất", top_apps, top_doms),
+        ):
+            lines.append(f"\n--- Top 10 ứng dụng {period} ---")
+            mx_a = max((a.get("seconds", 0) for a in apps), default=1) or 1
+            for idx, a in enumerate(apps[:10], 1):
                 sec = int(a.get("seconds", 0))
                 bar = "█" * max(1, int(14 * sec / mx_a)) if sec > 0 else "·"
                 lines.append(f"  {idx:>2}. {a['subject']:<22} {bar:<14} {fmt_duration(sec)}")
-        else:
-            lines.append("  (Hôm nay chưa có dữ liệu ứng dụng)")
+            if not apps:
+                lines.append("  (Chưa có dữ liệu ứng dụng)")
+            lines.append(f"\n--- Top 10 trang web {period} ---")
+            for idx, d in enumerate(domains[:10], 1):
+                lines.append(f"  {idx:>2}. {d['subject']:<26} {d.get('count', 0)} lượt hỏi DNS")
+            if not domains:
+                lines.append("  (Chưa có dữ liệu trang web)")
 
-        lines.append("\n--- Top 10 trang web (tên miền cấp hai) hôm nay ---")
-        if top_doms:
-            for idx, d in enumerate(top_doms[:10], 1):
-                lines.append(f"  {idx:>2}. {d['subject']:<26} vào {d.get('count', 0)} lần")
-        else:
-            lines.append("  (Hôm nay chưa có dữ liệu trang web)")
+        lines.append("\n--- Yêu cầu và trả lời của Ba/Mẹ ---")
+        states = {"pending": "Đang chờ", "denied": "Chưa đồng ý", "approved": "Đã đồng ý"}
+        for r in summary.get("requests", []):
+            topic = f"Xin {r['minutes']} phút" if r["kind"] == "more_time" else f"Mở {r['subject']}"
+            lines.append(f"  {_fmt_local_ts(r['created_at'])} · {topic} · {states.get(r['status'], '')}")
+            if r.get("reply"):
+                lines.append("    Ba/Mẹ nhắn: " + r["reply"])
+        if not summary.get("requests"):
+            lines.append("  (Em chưa gửi yêu cầu nào)")
 
-        _set_today_text("\n".join(lines))
+        _set_text("\n".join(lines))
 
     def render_legacy_today(items):
         header = f"Thời gian còn lại hôm nay: {app.remaining_text()}\n\n"
         if not items:
-            _set_today_text(header + "Hôm nay chưa có dữ liệu sử dụng.")
+            _set_text(header + "Hôm nay chưa có dữ liệu sử dụng.")
             return
         apps = [i for i in items if i.get("kind") != "domain"]
         doms = [i for i in items if i.get("kind") == "domain"]
@@ -304,18 +335,18 @@ def show_transparency(app):
         lines.append("\n--- Top 10 tên miền ---")
         for i in doms[:10]:
             lines.append(f"  {i['subject']:<22} vào {i.get('count', 0)} lần")
-        _set_today_text("\n".join(lines))
+        _set_text("\n".join(lines))
 
     def rules(items):
         if items is None:
-            tabs["rules"].config(text="Chưa kết nối được với dịch vụ OpenGuard Kids.")
+            _set_text("Chưa kết nối được với dịch vụ OpenGuard Kids.", "rules")
             return
         lines = [f"{_fmt_local_ts(i['ts'])} ({i.get('actor', 'Ba/Mẹ')}): {i['text']}" for i in items]
-        tabs["rules"].config(text="\n".join(lines) or "Chưa có thay đổi nào.")
+        _set_text("\n".join(lines) or "Chưa có thay đổi nào.", "rules")
 
     app.bg(lambda: app.client.call("get_collected_fields"), what)
     app.bg(lambda: app.client.call("get_report_summary"), render_report)
-    app.bg(lambda: app.client.call("get_rules_changelog", {"limit": 30}), rules)
+    app.bg(lambda: app.client.call("get_rules_changelog", {"limit": 50}), rules)
 
 
 def show_tasks(app):

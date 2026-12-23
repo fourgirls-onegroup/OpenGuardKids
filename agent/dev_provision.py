@@ -9,7 +9,8 @@ from pathlib import Path
 
 from agent.ogk_common.schemas import AppRule, PolicyDoc
 from agent.ogk_common.signing import device_key, sign
-from agent.runtime import default_data_dir
+from agent.runtime import default_data_dir, secure_agent_directory, verify_data_acl
+from agent.integration import _protect_token
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
@@ -24,11 +25,13 @@ def main(argv=None) -> int:
     args = ap.parse_args(argv)
 
     data_dir = Path(args.data_dir) if args.data_dir else default_data_dir()
-    data_dir.mkdir(parents=True, exist_ok=True)
+    secure_agent_directory(data_dir)
+    verify_data_acl(data_dir)
     if (data_dir / "config.json").exists() and not args.reset:
         print(f"Đã có cấu hình ở {data_dir}. Thêm --reset nếu muốn ghi đè (sẽ xóa cả trạng thái cũ).")
         return 1
-    for name in ("state.json", "outbox.jsonl", "policy.json"):
+    from agent.pair import STATE_FILES
+    for name in STATE_FILES:
         (data_dir / name).unlink(missing_ok=True)
 
     device_id, child_id = secrets.token_hex(16), secrets.token_hex(16)
@@ -40,14 +43,14 @@ def main(argv=None) -> int:
     (data_dir / "policy.json").write_text(json.dumps({"doc": doc, "sig": sign(doc, key)}), encoding="utf-8")
     (data_dir / "config.json").write_text(json.dumps({
         "device_id": device_id, "child_id": child_id,
-        "device_key_b64": base64.b64encode(key).decode(),
+        "device_key_b64": _protect_token(base64.b64encode(key).decode()),
         "lock_mode": args.lock_mode, "notify_mode": args.notify_mode,
         **({"dev_lock_limit": args.lock_limit} if args.lock_limit else {}),
     }, indent=2), encoding="utf-8")
     print(f"Đã tạo cấu hình thử ở {data_dir}")
     print(f"  quota {args.quota_min} phút/ngày | chặn theo tên: {args.block or 'không'} | "
           f"lock_mode={args.lock_mode} notify_mode={args.notify_mode} lock_limit={args.lock_limit}")
-    print("  LƯU Ý: thư mục này chưa có ACL bảo vệ. Chỉ dùng để thử, không phải bản cài đặt thật.")
+    print("  Cấu hình này chỉ dùng để thử nghiệm.")
     return 0
 
 if __name__ == "__main__":

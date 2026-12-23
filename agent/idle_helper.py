@@ -36,15 +36,35 @@ def windows_session_id() -> int:
         raise OSError("ProcessIdToSessionId thất bại")
     return int(sid.value)
 
+def windows_input_available() -> bool:
+    """Trong phiên debug, không tính giờ khi Windows chuyển sang màn hình khóa."""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.OpenInputDesktop.restype = wintypes.HANDLE
+    desktop = user32.OpenInputDesktop(0, False, 0x0001)  # DESKTOP_READOBJECTS
+    if not desktop:
+        return False
+    try:
+        name = ctypes.create_unicode_buffer(256)
+        size = wintypes.DWORD()
+        ok = user32.GetUserObjectInformationW(wintypes.HANDLE(desktop), 2,
+                                              name, ctypes.sizeof(name), ctypes.byref(size))
+        return bool(ok and name.value.casefold() == "default")
+    finally:
+        user32.CloseDesktop(wintypes.HANDLE(desktop))
+
+
 def windows_foreground_pid() -> int | None:
     """Lấy PID của cửa sổ đang hoạt động (NT2: chỉ lấy PID/tên ứng dụng, KHÔNG đọc tiêu đề cửa sổ)."""
     import ctypes
     from ctypes import wintypes
+    ctypes.windll.user32.GetForegroundWindow.restype = wintypes.HWND
     hwnd = ctypes.windll.user32.GetForegroundWindow()
     if not hwnd:
         return None
     pid = wintypes.DWORD(0)
-    ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(hwnd), ctypes.byref(pid))
     return int(pid.value) or None
 
 def make_packet(seq: int, idle: float, session: int, fg_pid: int | None = None) -> bytes:

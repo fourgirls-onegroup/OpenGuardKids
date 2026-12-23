@@ -52,19 +52,22 @@ def test_wipe_cache_clears_queue_but_not_todays_usage(tmp_path):
     assert len(rig.core.outbox) == 0 and rig.core.counter.used_today_sec() == used   # không đặt lại quota
 
 def test_outbox_peek_ack_and_crash_safety():
-    ob = Outbox(Path(tempfile.mkdtemp()) / "o.jsonl")
-    for i in range(5):
-        ob.append({"uid": f"u-{i}"})
+    folder = Path(tempfile.mkdtemp())
+    legacy = folder / "outbox.jsonl"
+    with legacy.open("w", encoding="utf-8") as f:
+        for i in range(5):
+            f.write(json.dumps({"uid": f"u-{i}"}) + "\n")
+        f.write('{"uid": "u-9", "ev')
+    ob = Outbox(folder / "activity.sqlite3")
+    assert not legacy.exists()
     assert len(ob.peek(3)) == 3
     assert ob.ack(["u-0", "u-1"]) == 2 and len(ob) == 3 and ob.ack(["khong-co"]) == 0
-    with open(ob._path, "a", encoding="utf-8") as f:
-        f.write('{"uid": "u-9", "ev')                                   # dòng cuối bị cắt do mất điện
-    assert [i["uid"] for i in ob.peek()] == ["u-2", "u-3", "u-4"]
+    assert [i["uid"] for i in Outbox(ob._path).peek()] == ["u-2", "u-3", "u-4"]
 
 def test_outbox_drops_oldest_when_full():
     Outbox.MAX_LINES = 100
     try:
-        ob = Outbox(Path(tempfile.mkdtemp()) / "b.jsonl")
+        ob = Outbox(Path(tempfile.mkdtemp()) / "activity.sqlite3")
         for i in range(150):
             ob.append({"uid": f"u-{i}"})
         left = ob.peek(1000)

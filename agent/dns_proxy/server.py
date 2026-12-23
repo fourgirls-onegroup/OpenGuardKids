@@ -312,7 +312,7 @@ class DNSProxyServer:
             return packed
         except _RECOVERABLE_UPSTREAM as exc:
             self.stats.incr("upstream_failures")
-            logger.warning("Upstream DNS failure for %s: %s", qname, exc)
+            logger.warning("Upstream DNS failure (%s)", type(exc).__name__)
             return _error_response(request, RCODE_SERVFAIL)
 
     def _forward(self, request: DNSRecord) -> DNSRecord:

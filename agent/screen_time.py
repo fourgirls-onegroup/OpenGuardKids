@@ -36,12 +36,16 @@ class ScreenTimeCounter:
         self._mono, self._wall = mono, wall
         self._tz = timedelta(hours=utc_offset_hours)
         self._usage: dict[str, float] = {}
+        # Đồng hồ báo cáo chỉ tính từ lần xóa gần nhất, tách khỏi hạn mức.
+        self._reported: dict[str, float] = {}
         self._anomalies: list[ClockAnomaly] = []
         self._reported_skew = 0.0
+        self._pruned_day = None
 
         start = wall()
         if saved:
             self._usage = {k: float(v) for k, v in saved.get("usage", {}).items()}
+            self._reported = {k: float(v) for k, v in saved.get("report_seconds", {}).items()}
             last = datetime.fromisoformat(saved["trusted_utc"])
             start = max(start, last)          # khởi động lại không bao giờ lùi về trước mốc đã biết
         self._anchor_utc = start
@@ -65,10 +69,26 @@ class ScreenTimeCounter:
         self._check_wall()
         if not active or dt > MAX_GAP_SEC:
             return 0.0
-        day = self.today()
-        self._usage[day] = self._usage.get(day, 0.0) + dt
+        end = self.now() + self._tz
+        day = end.date().isoformat()
+        if dt == 0:
+            return 0.0
+        # Khoảng [bắt đầu, kết thúc) được tách tại đúng 00:00 địa phương.
+        since_midnight = (end - end.replace(hour=0, minute=0, second=0, microsecond=0)).total_seconds()
+        if dt > since_midnight:
+            self._credit((end.date() - timedelta(days=1)).isoformat(), dt - since_midnight)
+        if since_midnight:
+            self._credit(day, min(dt, since_midnight))
         self._prune()
         return dt
+
+    def _credit(self, day: str, seconds: float) -> None:
+        self._usage[day] = self._usage.get(day, 0.0) + seconds
+        self._reported[day] = self._reported.get(day, 0.0) + seconds
+
+    def report_seconds(self) -> dict[str, int]:
+        self._prune()
+        return {day: min(86400, int(value + 1e-6)) for day, value in self._reported.items()}
 
     def used_on(self, day: str) -> int:
         return math.floor(self._usage.get(day, 0.0) + 1e-6)
@@ -100,9 +120,27 @@ class ScreenTimeCounter:
 
     # ---- lưu / khôi phục ----
     def to_state(self) -> dict:
+        self._prune()
         return {"usage": {k: round(v, 3) for k, v in self._usage.items()},
+                "report_seconds": {k: round(v, 6) for k, v in self._reported.items()},
                 "trusted_utc": self.now().isoformat()}
 
+    def clear_history(self) -> None:
+        # Chỉ giữ số giây dùng hôm nay để không cấp lại hạn mức khi xóa.
+        today = self.today()
+        self._usage = {today: self._usage.get(today, 0.0)}
+        self._reported.clear()
+        self._anomalies.clear()
+
     def _prune(self) -> None:
+        today = (self.now() + self._tz).date()
+        if self._pruned_day == today and len(self._usage) <= KEEP_DAYS:
+            return
+        self._pruned_day = today
+        cutoff = (today - timedelta(days=89)).isoformat()
+        for entries in (self._usage, self._reported):
+            for day in list(entries):
+                if day < cutoff:
+                    del entries[day]
         for k in sorted(self._usage)[:-KEEP_DAYS]:
             del self._usage[k]

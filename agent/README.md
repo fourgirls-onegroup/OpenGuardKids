@@ -10,7 +10,7 @@ Tài liệu này hướng dẫn chi tiết cách cài đặt, khóa quyền cụ
 |---|---|
 | `service.py` | Điểm vào Windows Service (`OpenGuardKidsAgent`, chạy dưới `LocalSystem`) và chế độ `debug` (in log trực tiếp ra console) |
 | `runtime.py` | Nạp `config.json`, khởi tạo `AgentCore`, vòng lặp 1 giây, chế độ khóa an toàn (`log`/`wts`) |
-| `core.py` | Vòng lặp lõi, hàng đợi `outbox.jsonl`, xác thực HMAC lệnh (`lock`, `unlock`, `add_time`, `pause`, `wipe_cache`) & chính sách |
+| `core.py` | Vòng lặp lõi, hàng đợi `activity.sqlite3`, xác thực HMAC lệnh (`lock`, `unlock`, `add_time`, `pause`, `wipe_cache`) & chính sách |
 | `screen_time.py` | Đếm thời gian thực bằng `time.monotonic()`, phát hiện chỉnh đồng hồ hệ thống (M6) |
 | `policy_enforcer.py` | Áp lịch tuần 7×48, hạn mức ngày thường/cuối tuần, cảnh báo 10/5/1p + ân hạn 60s + chế độ tạm nghỉ 2h |
 | `process_manager.py`, `app_controller.py` | Quét tiến trình + đối chiếu SHA-256, ngân sách nhóm ứng dụng, ghi nhận `app_start`/`app_stop` |
@@ -37,18 +37,17 @@ py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r agent\requirements.txt
 
-# 2. Ghép đôi với OGK-Server (lấy mã 8 ký tự từ Dashboard -> Thiết bị)
-# - Với HTTPS (khuyến nghị):
-python -m agent.pair --server https://<SERVER_IP>:8443 --code <MÃ_8_KÝ_TỰ> --ca <ĐƯỜNG_DẪN_CA.PEM> --reset
-# - Với HTTP thử nghiệm nội bộ:
-python -m agent.pair --server http://127.0.0.1:8000 --code <MÃ_8_KÝ_TỰ> --reset
-# (Thêm --lock-mode wts --lock-limit 2 nếu muốn thử khóa màn hình Windows thật tối đa 2 lần)
+# 2. Chọn đúng một cách ghép đôi với mã mới tạo trong Dashboard.
+# Dùng HTTPS cho dịch vụ. Lệnh sau cho phép khóa phiên Windows khi đến hạn.
+python -m agent.pair --server https://<SERVER_IP>:8443 --code <MÃ_8_KÝ_TỰ> --ca <ĐƯỜNG_DẪN_CA.PEM> --lock-mode wts
 
-# 3. Khóa quyền NTFS ACL thư mục ProgramData (yêu cầu F5)
-$d = "C:\ProgramData\OpenGuardKids"
-New-Item -ItemType Directory -Force "$d\ipc" | Out-Null
-icacls $d /inheritance:r /grant:r "SYSTEM:(OI)(CI)F" "Administrators:(OI)(CI)F"
-icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
+# Chỉ dùng hai dòng sau khi thử trên cùng máy, thay cho lệnh HTTPS bên trên.
+# $env:OGK_ALLOW_LOCAL_HTTP = "1"
+# python -m agent.pair --server http://127.0.0.1:8000 --code <MÃ_8_KÝ_TỰ> --lock-mode log
+
+# 3. Kiểm tra ACL do Agent đặt tự động
+icacls "$env:ProgramData\OpenGuardKids"
+icacls "$env:ProgramData\OpenGuardKids\ipc"
 ```
 
 ---
@@ -59,14 +58,19 @@ icacls "$d\ipc" /grant "Users:(OI)(CI)RX"
 Trong **PowerShell (Administrator)**:
 ```powershell
 .\.venv\Scripts\Activate.ps1
-# Chạy thử đầy đủ (tự trỏ DNS -> 127.0.0.1/::1 và tự trả DHCP khi Ctrl+C; khóa màn hình thật tối đa 2 lần):
+# Chạy thử đầy đủ (tự trỏ DNS -> 127.0.0.1/::1 và tự khôi phục DNS ban đầu khi Ctrl+C; khóa màn hình thật tối đa 2 lần):
 python agent\service.py debug --auto-dns --lock-mode wts --lock-limit 2
 ```
 - Log in trực tiếp ra cửa sổ PowerShell đồng thời lưu vào `C:\ProgramData\OpenGuardKids\agent.log`.
-- Nhấn `Ctrl+C` để dừng sạch và tự động khôi phục DNS về DHCP.
+- Nhấn `Ctrl+C` để dừng sạch và tự động khôi phục DNS ban đầu.
 - Quản lý DNS / DoH trình duyệt thủ công bằng: `python -m agent.win_dns status|enable|disable|disable-doh|restore-doh`.
 
 ### Cách B — Cài làm Windows Service thật (`LocalSystem`)
+
+Đặt mã nguồn, môi trường Python và chứng chỉ ở nơi tài khoản trẻ có thể đọc và không thể ghi. Chạy lệnh cài từ môi trường `.venv` đã kích hoạt. Dịch vụ dùng chính trình thông dịch này, với `-I -X utf8`. Không di chuyển thư mục sau khi cài. Khi nâng cấp dịch vụ đã có, dừng dịch vụ, thay `install` bằng `update` rồi khởi động lại.
+
+Khi đã ghép đôi bằng HTTPS và chọn `--lock-mode wts`, dịch vụ khóa phiên Windows thật khi hết giờ. Chế độ mặc định `log` chỉ ghi lệnh vào nhật ký. Tùy chọn `--lock-limit 2` giới hạn số lần khóa để thử nghiệm. Dùng máy thử có tài khoản quản trị riêng để có thể kết thúc bài kiểm tra an toàn.
+
 Trong **PowerShell (Administrator)**:
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -81,14 +85,14 @@ Get-Content C:\ProgramData\OpenGuardKids\agent.log -Tail 30 -Wait
 ```
 
 ### Khởi chạy Tray UI (trong phiên đăng nhập của trẻ)
-> **Lưu ý (NT1/F5):** Nếu Tray UI không chạy trong quá `120` giây, `OGK-Agent` sẽ tự dừng để đảm bảo không bao giờ hoạt động lén lút.
+> **Lưu ý (NT1/F5):** Nếu Tray chưa báo hiển thị sau 20 giây khởi động hoặc mất tín hiệu 15 giây khi đang chạy, `OGK-Agent` sẽ tự dừng để đảm bảo không bao giờ hoạt động lén lút.
 
 Mở **PowerShell (tài khoản Standard User của trẻ)**:
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python -m agent.tray.main
 ```
-Để Tray tự khởi chạy mỗi khi tài khoản trẻ đăng nhập Windows (chạy trong phiên của trẻ):
+Dịch vụ có thể mở Tray trong phiên người dùng. Nếu chọn tự khởi động riêng khi đăng nhập, chạy lệnh sau trong tài khoản đó.
 ```powershell
 .\.venv\Scripts\python.exe -m agent.tray.main --install-autostart
 ```
@@ -101,10 +105,10 @@ python -m agent.tray.main
 # 1. Xem và ghi lại tên card mạng đang dùng (ví dụ "Wi-Fi" hoặc "Ethernet"):
 Get-DnsClientServerAddress | Format-Table InterfaceAlias, AddressFamily, ServerAddresses
 
-# 2. Trỏ DNS về DNS Proxy cục bộ của OpenGuard Kids (PowerShell Administrator):
-netsh interface ip set dns name="Wi-Fi" static 127.0.0.1
-netsh interface ipv6 set dns name="Wi-Fi" static ::1
-ipconfig /flushdns
+# 2. Kiểm tra thiết lập do dịch vụ quản lý.
+python -m agent.win_dns status
+# Đối với debug chưa bật --auto-dns, chỉ sau khi proxy đã nghe tại cổng 53,
+# có thể dùng python -m agent.win_dns enable --adapter "Wi-Fi" để lưu cấu hình gốc và bật DNS.
 
 # 3. Kiểm chứng nhanh (UDP & TCP):
 .\.venv\Scripts\python.exe agent\scripts\dns_check.py www.google.com --server 127.0.0.1 --port 53 --expect noerror
@@ -133,11 +137,23 @@ Trong **PowerShell (Administrator)**:
 ```powershell
 .\.venv\Scripts\python.exe -m agent.uninstall --restore-dns "Wi-Fi"
 ```
-### Khôi phục thủ công (nếu máy chủ không còn chạy):
+Quá trình gỡ chờ dịch vụ dừng hẳn rồi khôi phục DNS tĩnh hoặc DHCP trên từng card đã quản lý, cùng chính sách trình duyệt. Nếu Windows gặp lỗi sau khi máy chủ xác nhận gỡ, giữ nguyên thư mục dữ liệu và chạy `python -m agent.uninstall --resume` khi card mạng sẵn sàng. Nếu từng đăng ký Tray tự chạy theo tài khoản, chạy `python -m agent.tray.main --remove-autostart` trong chính tài khoản đó.
+
+### Khôi phục cấu hình mạng khi dịch vụ đã dừng
+
 ```powershell
-net stop OpenGuardKidsAgent
-.\.venv\Scripts\python.exe agent\service.py remove
-netsh interface ip set dns name="Wi-Fi" dhcp
-netsh interface ipv6 set dns name="Wi-Fi" dhcp
+python -m agent.win_dns disable
+python -m agent.win_dns restore-doh
+python -m agent.win_dns proxy-off
 ipconfig /flushdns
 ```
+
+## 7. Kiểm tra trên Windows
+
+Sau khi ghép và khởi động dịch vụ, dùng tài khoản thử Standard User và chính sách bật SafeSearch. Chờ Tray hiển thị. Lệnh sau kiểm tra quyền mở tệp, trạng thái dịch vụ, biểu tượng, DNS, SafeSearch và thiết lập Chrome. Công cụ không sửa thiết lập và không đọc nội dung tệp cấu hình.
+
+```powershell
+python -m agent.check_windows
+```
+
+Để đo sai số một giờ, dùng tài khoản kiểm thử được phép sử dụng liên tục ít nhất 61 phút, mở máy trong khung giờ cho phép rồi chạy `python -m agent.check_windows --hour`. Công cụ so sánh bộ đếm Agent với đồng hồ độc lập trong 3.600 giây và dừng nếu phát hiện gián đoạn. Máy phải có hoạt động thực, không sử dụng trẻ em làm đối tượng kiểm thử. Ngưỡng sai số cho phép là 30 giây. Khi đổi DNS hoặc thử WFP cần dùng máy thử riêng và ghi nhận cấu hình ban đầu.

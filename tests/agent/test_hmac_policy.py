@@ -109,10 +109,9 @@ def test_edited_policy_file_is_rejected_on_restart():
     rig.core.apply_policy(signed(1))
     rig.core.apply_policy(signed(2, quota=60))
     rig.core.shutdown()
-    path = rig.folder / "policy.json"
-    payload = json.loads(path.read_text(encoding="utf-8"))
+    payload = rig.core.outbox.load_policy()
     payload["doc"]["quota_weekday_min"] = 999
-    path.write_text(json.dumps(payload), encoding="utf-8")
+    rig.core.outbox.save_policy(payload)
     again = Rig(rig.folder)
     assert again.core.load_error == "BadSignature"
     again.run(2)
@@ -123,7 +122,7 @@ def test_replacing_policy_file_with_older_signed_copy_is_rejected():
     rig.core.apply_policy(signed(1))
     rig.core.apply_policy(signed(2))
     rig.core.shutdown()
-    (rig.folder / "policy.json").write_text(json.dumps(signed(1, quota=999)), encoding="utf-8")
+    rig.core.outbox.save_policy(signed(1, quota=999))
     assert Rig(rig.folder).core.load_error == "Downgrade"
 
 def test_saved_policy_is_reloaded_and_raises_the_version_floor():

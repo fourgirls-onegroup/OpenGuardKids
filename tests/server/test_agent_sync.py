@@ -92,6 +92,8 @@ def test_tray_watchdog(tmp_path):
     t = [0.0]
     core = FakeCore()
     api = CoreApi(core, RequestBook(tmp_path / "x.json", "d" * 12), ViewCache(), tray_timeout=30, mono=lambda: t[0])
+    assert not api.tray_alive()
+    api.tray_ping()
     assert api.tray_alive()
     t[0] = 31
     assert not api.tray_alive()
@@ -157,6 +159,7 @@ def test_heartbeat_reports_tray_hidden_when_tray_dead(tmp_path):
     seen = []
     hb = Resp(200, {"server_time": "2026-03-02T05:00:00Z", "policy_version": 1, "commands": []})
     core, api, sc = make(tmp_path, {("POST", "/commands/heartbeat"): lambda kw: (seen.append(kw["json"]), hb)[1]})
+    api.tray_ping()
     api._mono = lambda: api._last_ping + 999
     sc.heartbeat_once()
     assert seen[0]["tray_visible"] is False

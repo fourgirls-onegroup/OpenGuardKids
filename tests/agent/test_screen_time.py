@@ -82,7 +82,8 @@ def test_rolling_clock_forward_one_day_does_not_change_the_day():
 def test_real_midnight_starts_a_new_day_and_keeps_yesterday():
     clk, c = make(at(2026, 3, 10, 23, 59))
     run(c, clk, 120)
-    assert (c.used_on(D10), c.used_on(D11), c.today()) == (59, 61, D11)
+    assert (c.used_on(D10), c.used_on(D11), c.today()) == (60, 60, D11)
+    assert c.report_seconds() == {D10: 60, D11: 60}
 
 def test_server_time_corrects_big_drift_but_ignores_small():
     clk, c = make(at(2026, 1, 1, 10))

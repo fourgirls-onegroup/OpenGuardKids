@@ -22,7 +22,7 @@ from ..services.policy import (build_doc, default_policy, ensure_policy,
 router = APIRouter(prefix="/policy", tags=["policy"])
 
 def _new_version(db: Session, request: Request, who: Principal, child_id: str,
-                 body: PolicyBody, action: str, expected: int | None = None) -> int:
+                 body: PolicyBody, action: str, expected: int | None = None, *, commit: bool = True) -> int:
     latest = latest_policy(db, child_id)
     cur = latest.version if latest else 0
     if expected is not None and expected != cur:
@@ -34,7 +34,9 @@ def _new_version(db: Session, request: Request, who: Principal, child_id: str,
                 old=json.loads(latest.body_json) if latest else None,
                 new=body.model_dump(mode="json"))
     try:
-        db.commit()
+        db.flush()
+        if commit:
+            db.commit()
     except IntegrityError:            # hai người sửa cùng lúc: UNIQUE(child_id, version) chặn một bên
         db.rollback()
         raise HTTPException(409, "Có người vừa sửa chính sách, hãy tải lại")

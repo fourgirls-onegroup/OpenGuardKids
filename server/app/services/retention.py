@@ -4,7 +4,8 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import (ChildRequest, Command, Event, PairingCode, RefreshToken,
+from .reports import VN_OFFSET
+from ..models import (ChildRequest, Command, DailyUsage, Event, PairingCode, RefreshToken,
                       RewardTask, Session as SessionRow, utcnow)
 
 def purge_old(db: Session, days: int | None = None) -> dict:
@@ -17,6 +18,7 @@ def purge_old(db: Session, days: int | None = None) -> dict:
         return db.execute(stmt).rowcount
 
     counts = {
+        "daily_usage": run(delete(DailyUsage).where(DailyUsage.day <= (cutoff + VN_OFFSET).date())),
         "events": run(delete(Event).where(Event.ts < cutoff)),
         "child_requests": run(delete(ChildRequest).where(ChildRequest.created_at < cutoff)),
         "reward_tasks": run(delete(RewardTask).where(RewardTask.created_at < cutoff)),

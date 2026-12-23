@@ -97,6 +97,7 @@ class RequestBook:
             return dict(it) if it else None
 
     def unsynced(self) -> list:
+        self.prune()
         with self._lock:
             return [dict(i) for i in self._d["items"].values() if i["server_id"] is None]
 
@@ -149,11 +150,12 @@ class ViewCache:
 
 class CoreApi(AgentApi):
     def __init__(self, core, book: RequestBook, cache: ViewCache,
-                 tray_timeout: float = 30.0, mono=time.monotonic):
+                 tray_timeout: float = 15.0, mono=time.monotonic):
         self.core, self.book, self.cache = core, book, cache
         self.lock = threading.RLock()          # dùng chung với SyncClient: core không an toàn đa luồng
         self._mono, self._tray_timeout = mono, tray_timeout
-        self._last_ping = mono()               # cho Tray một khoảng để khởi động
+        self._last_ping = None
+        self._next_prune = mono() + 60
         self.hub = None
         self._prev = {"lock": False, "grace": False}
         self._pending_task_submits = book.tasks()
@@ -163,18 +165,21 @@ class CoreApi(AgentApi):
         self._last_ping = self._mono()
 
     def tray_alive(self) -> bool:
-        return self._mono() - self._last_ping < self._tray_timeout
+        return self._last_ping is not None and self._mono() - self._last_ping < self._tray_timeout
 
     # ---- đọc trạng thái ----
     def get_status(self) -> dict:
         with self.lock:
             v = self.core.last_verdict
             ver = self.core.policy_version
+            progress = {"tray_visible": self.tray_alive(),
+                        "active_seconds": int(getattr(self.core, "active_seconds", 0)),
+                        "reset_id": getattr(self.core, "reset_id", "")}
         if v is None:
-            return {"remaining_sec": None, "locked": False, "reason": None,
+            return {**progress, "remaining_sec": None, "locked": False, "reason": None,
                     "policy_version": ver, "tray_required": True}
-        return {"remaining_sec": 0 if v.lock else v.remaining_sec, "locked": bool(v.lock),
-                "reason": v.reason, "policy_version": ver,
+        return {**progress, "remaining_sec": 0 if v.lock else v.remaining_sec, "locked": bool(v.lock),
+                "reason": v.reason, "policy_version": ver, "grace_remaining_sec": getattr(v, "grace_remaining_sec", None),
                 "tray_required": True}
 
     def get_block_reason(self):
@@ -269,14 +274,19 @@ class CoreApi(AgentApi):
 
         def tick():
             with self.lock:
+                if self._mono() >= self._next_prune:
+                    self.book.prune()
+                    self._next_prune = self._mono() + 60
                 rep = orig()
                 v = self.core.last_verdict
             if v is not None:
                 if v.warn_minutes is not None:
                     hub.publish("warning", {"minutes": v.warn_minutes})
-                grace = v.reason == "grace"
+                grace = getattr(v, "grace_remaining_sec", None) is not None
                 if grace and not self._prev["grace"]:
                     hub.publish("grace_started", {"seconds": v.grace_remaining_sec or 60})
+                if self._prev["grace"] and not grace:
+                    hub.publish("grace_ended", {})
                 if v.lock and not self._prev["lock"]:
                     hub.publish("locked", {"reason": v.reason, "message": v.message,
                                            "set_by": "Ba/Mẹ" if v.reason in PARENT_SET else "Hệ thống"})

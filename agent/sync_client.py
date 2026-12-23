@@ -58,6 +58,16 @@ class SyncClient:
     def _wipe_local(self):
         if self.dns is not None:
             self.dns.clear_cache()
+        elif hasattr(self.core.cfg, "data_dir"):
+            # DNS có thể đang tắt khi lệnh xóa được giao.
+            path = self.core.cfg.data_dir / "openguard_dns.sqlite3"
+            if path.is_file():
+                from agent.dns_proxy.storage import SQLiteStore
+                store = SQLiteStore(path)
+                try:
+                    store.clear_activity()
+                finally:
+                    store.close()
         self.api.clear_activity()
 
     def _call(self, method, path, **kw):
@@ -127,6 +137,7 @@ class SyncClient:
         bypass_alerts: list[str] = []
         with self.lock:
             payload = self.core.heartbeat_payload()
+            reset_id = getattr(self.core, "reset_id", "")
             if hasattr(self.core, "pending_anomalies"):
                 anomalies = self.core.pending_anomalies()
         if self.net_guard is not None and hasattr(self.net_guard, "drain_alerts"):
@@ -143,7 +154,7 @@ class SyncClient:
         if bypass_alerts:
             payload["bypass_alerts"] = bypass_alerts[:20]
         try:
-            r = self._call("POST", "/commands/heartbeat", json=payload)
+            r = self._call("POST", "/commands/heartbeat", reset_id=reset_id, json=payload)
             if r.status_code != 200:
                 raise RuntimeError(f"heartbeat {r.status_code}")
         except Exception:
@@ -198,11 +209,13 @@ class SyncClient:
                 d = r.json()
                 self.api.book.mark_synced(it["local_id"], d["id"], d["status"], d.get("reply") or "")
                 sent += 1
-            elif r.status_code == 429:                        # vượt giới hạn: bỏ yêu cầu này, báo cho trẻ
-                self.api.book.mark_synced(it["local_id"], -1, "denied",
-                                          "Em đã gửi nhiều yêu cầu, hãy chờ một lúc nhé")
+            elif r.status_code in (400, 422, 429):
+                reply = ("Em đã gửi nhiều yêu cầu, hãy chờ một lúc nhé" if r.status_code == 429 else
+                         "Máy chưa gửi được yêu cầu này. Em hãy kiểm tra tên ứng dụng hoặc trang web nhé.")
+                self.api.book.mark_synced(it["local_id"], -1, "denied", reply)
+                self.api.notify("request_denied", {"request_id": it["local_id"], "reply": reply})
             else:
-                break
+                raise RuntimeError(f"requests {r.status_code}")
         return sent
 
     def refresh_requests(self) -> int:
@@ -250,6 +263,16 @@ class SyncClient:
         r = self._call("GET", "/reports/children/me/blocks")
         if r.status_code == 200:
             summary["blocks"] = r.json()
+        # Dashboard dùng khoảng 7 ngày mặc định. Vẫn giữ bảng hôm nay cho màn hình của trẻ.
+        summary["today_apps"] = top_apps
+        summary["today_domains"] = top_domains
+        for kind in ("app", "domain"):
+            r = self._call("GET", "/reports/children/me/top", params={"kind": kind, "limit": 10})
+            if r.status_code == 200:
+                summary["top_" + kind + "s"] = r.json()["items"]
+        r = self._call("GET", "/requests/history")
+        if r.status_code == 200:
+            summary["requests"] = r.json()
         store("report_summary", summary)
         r = self._call("GET", "/audit/children/me", params={"limit": 50})
         if r.status_code == 200:

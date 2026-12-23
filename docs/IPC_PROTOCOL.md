@@ -12,7 +12,8 @@ Mã lỗi: `BAD_FORMAT`, `BAD_TOKEN`, `UNKNOWN_METHOD`, `BAD_PARAMS`, `NOT_FOUND
 ## Method (chỉ đọc, trừ 2 method tạo yêu cầu)
 | Method | Params | Result |
 |---|---|---|
-| `get_status` | - | `remaining_sec`, `locked`, `reason`, `policy_version`, `tray_required` |
+| `get_status` | - | `remaining_sec`, `locked`, `reason`, `policy_version`, `tray_required`, `tray_visible`, `active_seconds`, `reset_id`, `grace_remaining_sec` khi có quyết định |
+| `get_report_summary` | - | Tổng ngày và tuần, Top 10 hôm nay và 7 ngày, lượt chặn, yêu cầu và phản hồi |
 | `get_usage_today` | - | `[{subject, kind, seconds}]` |
 | `get_block_reason` | - | `{subject, rule_id, set_by, set_at, reason}` hoặc `null` |
 | `get_rules_changelog` | `limit` | `[{ts, actor, text}]` |
@@ -28,6 +29,7 @@ Mã lỗi: `BAD_FORMAT`, `BAD_TOKEN`, `UNKNOWN_METHOD`, `BAD_PARAMS`, `NOT_FOUND
 ## Push (Agent -> Tray, sau subscribe)
 - `{"event":"warning","data":{"minutes":5}}`
 - `{"event":"grace_started","data":{"seconds":60}}`
+- `{"event":"grace_ended","data":{}}` khi đã được cộng giờ, dừng kiểm soát hoặc đến lúc khóa. Tray đọc lại `get_status` để đồng bộ đếm ngược.
 - `{"event":"locked","data":{"reason":"quota","set_by":"Ba/Mẹ"}}`
 - `{"event":"app_blocked","data":{"subject":"game.exe","rule_id":"game.exe","set_by":"Ba/Mẹ","set_at":"...","reason":"..."}}`
 - `{"event":"domain_blocked","data":{"subject":"facebook.com","rule_id":"domain_policy","set_by":"Ba/Mẹ","set_at":"...","reason":"..."}}`

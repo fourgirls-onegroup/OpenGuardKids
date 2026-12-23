@@ -1,10 +1,11 @@
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Callable, Protocol
 
 from agent.ogk_common.enums import EventType
 from agent.ogk_common.schemas import PolicyDoc
 
+from agent.screen_time import MAX_GAP_SEC
 from agent.policy_enforcer import UTC_OFFSET_HOURS, Event, Verdict, to_local
 from agent.process_manager import PROTECTED_NAMES, Match, ProcessManager, ProcInfo, is_protected
 
@@ -64,6 +65,8 @@ class AppController:
         self._first_scan = True
         self._last: dict[str, float] = {}               # chống lặp thông báo / sự kiện
         self._group_used: dict[tuple[str, str], float] = {}
+        self._last_usage_day: str | None = None
+        self._usage_fraction = 0.0
         self._active_apps: dict[str, float] = {}        # subject -> giây tích lũy chưa ghi app_stop
 
     def set_policy(self, doc: PolicyDoc | None) -> None:
@@ -83,7 +86,8 @@ class AppController:
             day, _, group = k.partition("|")
             self._group_used[(day, group)] = float(v)
     # ---- mỗi giây một lần ----
-    def step(self, now_utc: datetime, verdict: Verdict, dt: float, active: bool) -> StepReport:
+    def step(self, now_utc: datetime, verdict: Verdict, dt: float, active: bool, *,
+             credited: float | None = None) -> StepReport:
         rep = StepReport(events=list(verdict.events))
         self._t += dt
         self._since_scan += dt
@@ -94,6 +98,11 @@ class AppController:
         if verdict.reason == "grace":
             self._notice(rep, "grace", "Đã hết giờ", verdict.message, GRACE_NOTICE_COOLDOWN)
 
+        # Ghi cả giây cuối trước khi khóa. Chỉ bộ đếm quota quyết định số giây được tính.
+        if self._track_usage:
+            if credited is None:
+                credited = dt if active and 0 < dt <= MAX_GAP_SEC else 0.0
+            self._track_interval(now_utc, credited, rep)
         if verdict.lock:
             self.flush_usage(rep.events)
             self._notice(rep, "lock:" + verdict.reason, "Máy đã khóa", verdict.message,
@@ -105,6 +114,9 @@ class AppController:
             return rep                                  # đang khóa thì không cần quét ứng dụng
 
         if verdict.reason == "parent_pause":
+            self.flush_usage(rep.events)
+            self._since_scan = 0
+            self._first_scan = True
             return rep                                  # F4: phụ huynh đang bật tạm nghỉ -> không chặn ứng dụng
 
         if self._since_scan >= SCAN_EVERY_SEC:
@@ -113,8 +125,11 @@ class AppController:
             self._enforce_apps(now_utc, active, elapsed, rep)
         return rep
 
-    def clear_activity(self) -> None:
+    def clear_activity(self, today: str) -> None:
+        self._group_used = {key: value for key, value in self._group_used.items() if key[0] == today}
         self._active_apps.clear()
+        self._last_usage_day = None
+        self._usage_fraction = 0.0
         self._last.clear()
 
     def flush_usage(self, events: list[Event] | None = None) -> list[Event]:
@@ -157,7 +172,6 @@ class AppController:
         for k in sorted(self._group_used)[:-14]:
             del self._group_used[k]
 
-        killed_pids: set[int] = set()
         for m in scan.matches:
             if m.rule.action == "block":
                 msg = (f"Ba/Mẹ đã chặn ứng dụng “{m.rule.name}”. "
@@ -173,7 +187,6 @@ class AppController:
 
             result = self._term.terminate(m.proc)
             if result == "killed":
-                killed_pids.add(m.proc.pid)
                 rep.killed.append(m)
                 subject = safe_subject(m.rule.name)
                 if self._due("evt:" + subject, COOLDOWN_SEC):
@@ -183,57 +196,62 @@ class AppController:
                 rep.failed.append(m)                    # không đủ quyền: để bước 7 xử lý/ghi nhật ký
             # 'gone' (đã tắt trước đó) và 'mismatch' (pid đã bị tái dùng): bỏ qua, không làm gì
 
-        if self._track_usage:
-            self._record_app_usage(active, credit, killed_pids, rep)
-
-    def _record_app_usage(self, active: bool, credit: float, killed_pids: set[int], rep: StepReport) -> None:
-        """Ghi nhận app_start / app_stop cho báo cáo phụ huynh & trẻ (F3/NT2: chỉ tên ứng dụng + thời lượng).
-        Khi có nguồn foreground_pid (môi trường Windows thật), CHỈ tính thời gian cho đúng 1 ứng dụng đang mở
-        trên màn hình để tổng thời lượng không bị nhân theo hàng chục tiến trình nền."""
-        seen: set[str] = set()
+    def _foreground_app(self) -> str | None:
         if self._fg_pid is not None:
             try:
-                fg = self._fg_pid()
-            except Exception:
-                fg = None
-            if fg is not None and fg not in killed_pids and fg not in self._pm._own:
-                for proc in self._pm._source.list():
-                    if proc.pid != fg:
-                        continue
-                    if proc.name.casefold() in PROTECTED_NAMES:
-                        break
-                    subj = safe_subject(proc.name)
-                    if subj not in _IGNORED_SHELL_APPS and subj != "unknown":
-                        seen.add(subj)
-                    break
+                pid = self._fg_pid()
+                if not pid or pid in self._pm._own:
+                    return None
+                name = self._pm.process_name(pid)
+            except (OSError, ValueError):
+                return None
         else:
-            for proc in self._pm._source.list():
-                if proc.pid in killed_pids or is_protected(proc, self._pm._windir, self._pm._own):
-                    continue
-                subj = safe_subject(proc.name)
-                if subj in _IGNORED_SHELL_APPS or subj == "unknown":
-                    continue
-                seen.add(subj)
+            # Không gán tùy ý khi có nhiều ứng dụng cùng chạy.
+            names = {p.name for p in self._pm._source.list()
+                     if not is_protected(p, self._pm._windir, self._pm._own)
+                     and p.name.casefold() not in _IGNORED_SHELL_APPS}
+            name = next(iter(names)) if len(names) == 1 else None
+        subj = safe_subject(name or "")
+        if subj in PROTECTED_NAMES or subj in _IGNORED_SHELL_APPS or subj == "unknown":
+            return None
+        return subj
 
-        for app in list(self._active_apps):
-            if app not in seen:
-                sec = int(self._active_apps.pop(app))
-                if sec > 0:
-                    rep.events.append(Event(EventType.app_stop.value, app, min(sec, 86400)))
+    def _track_interval(self, now: datetime, credit: float, rep: StepReport) -> None:
+        local = to_local(now, self._off)
+        midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+        today = self._day(now)
+        prior = max(0.0, credit - (local - midnight).total_seconds())
+        app = self._foreground_app() if credit > 0 else None
+        if prior or (self._last_usage_day is not None and self._last_usage_day != today):
+            end = midnight - timedelta(hours=self._off, microseconds=1)
+            previous = []
+            if prior:
+                self._credit_app(app, prior, previous)
+            self.flush_usage(previous)
+            for ev in previous:
+                rep.events.append(Event(ev.type, ev.subject, ev.duration_sec, end))
+            self._usage_fraction = 0.0
+        self._last_usage_day = today
+        if credit > prior:
+            self._credit_app(app, credit - prior, rep.events)
+        elif not credit:
+            self.flush_usage(rep.events)
 
-        if not active:
-            return
-
-        for app in sorted(seen):
-            if app not in self._active_apps:
-                self._active_apps[app] = 0.0
-                rep.events.append(Event(EventType.app_start.value, app, 0))
-            if credit > 0:
-                self._active_apps[app] += credit
-                if self._active_apps[app] >= USAGE_FLUSH_SEC:
-                    flushed = int(self._active_apps[app])
-                    self._active_apps[app] -= flushed
-                    rep.events.append(Event(EventType.app_stop.value, app, min(flushed, 86400)))
+    def _credit_app(self, app: str | None, seconds: float, events: list[Event]) -> None:
+        if app not in self._active_apps:
+            self.flush_usage(events)
+            if app is None:
+                return
+            self._active_apps[app] = 0.0
+            events.append(Event(EventType.app_start.value, app, 0))
+        # Giữ phần lẻ khi đổi cửa sổ liên tiếp. Mỗi giây chỉ góp vào một ứng dụng.
+        total = seconds + self._usage_fraction
+        integral = int(total + 1e-6)
+        self._usage_fraction = total - integral
+        self._active_apps[app] += integral
+        if self._active_apps[app] >= USAGE_FLUSH_SEC:
+            events.append(Event(EventType.app_stop.value, app, int(self._active_apps[app])))
+            self._active_apps[app] = 0.0
 
 # ---------------------------------------------------------------- bản thật
 class PsutilTerminator:

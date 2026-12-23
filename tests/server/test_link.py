@@ -28,7 +28,10 @@ def test_pair_writes_config_and_link(tmp_path):
     cfg = P.pair("https://s:8443/", "abcd2345", tmp_path, post=post)
     assert seen["url"] == "https://s:8443/enroll/redeem" and seen["body"]["code"] == "ABCD2345"
     disk = json.loads((tmp_path / "config.json").read_text())
-    assert disk["device_id"] == "d" * 32 and disk["device_key_b64"] == "a2V5" and disk["lock_mode"] == "log"
+    from agent.integration import _unprotect_token
+    assert disk["device_id"] == "d" * 32 and disk["lock_mode"] == "log"
+    assert disk["device_key_b64"].startswith("ogkp1$")
+    assert _unprotect_token(disk["device_key_b64"]) == ("a2V5", False)
     link = load_link(tmp_path)
     assert link["server_url"] == "https://s:8443" and link["refresh_token"] == "R"
 

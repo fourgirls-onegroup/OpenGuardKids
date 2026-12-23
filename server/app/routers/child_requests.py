@@ -3,7 +3,7 @@
 Trẻ (token thiết bị):  POST /requests   GET /requests/mine
 Phụ huynh (cookie):    GET /requests/children/{child_id}   POST /requests/{id}/decision
 Duyệt 'xin thêm giờ' -> tạo lệnh add_time có chữ ký và đẩy qua WebSocket (dùng lại cơ chế lệnh khẩn).
-Duyệt 'báo chặn nhầm' KHÔNG tự đổi chính sách: phụ huynh tự thêm tên miền vào danh sách miễn chặn.
+Duyệt báo chặn nhầm sẽ cập nhật luật cho phép trong cùng giao dịch.
 """
 import json
 from datetime import timedelta
@@ -15,8 +15,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
+from agent.ogk_common.schemas import AppRule, PolicyBody
+
 from ..audit import write_audit
 from ..db import get_db
+from ..services.policy import latest_policy, default_policy
+from .policy import _new_version, _live_device_ids
 from ..deps import require_current_data, Principal, current_device, current_parent, scoped_child
 from ..hub import hub
 from ..models import Child, ChildRequest, Command, Device, utcnow
@@ -44,7 +48,8 @@ class RequestIn(BaseModel):
         if v is None:
             return v
         v = v.strip().lower()
-        if not v or any(c in v for c in "/?#:@ "):
+        if not v or any(c in "/?#:@\\<>|*" or not c.isprintable() for c in v) or (
+                " " in v and not v.endswith(".exe")):
             raise ValueError("subject chỉ nhận tên miền hoặc tên ứng dụng, không nhận URL")
         return v
 
@@ -116,6 +121,15 @@ def my_requests(who: Principal = Depends(current_device), db: Session = Depends(
     return [_out(r) for r in rows]
 
 
+@router.get("/history")
+def child_history(who: Principal = Depends(current_device), db: Session = Depends(get_db)):
+    """Cùng 50 yêu cầu gần nhất của bé trên mọi máy, không lộ định danh thiết bị."""
+    rows = db.scalars(select(ChildRequest).where(ChildRequest.child_id == who.child_id)
+                      .order_by(ChildRequest.id.desc()).limit(50))
+    return [{k: v for k, v in _out(row).items() if k in
+             ("kind", "minutes", "subject", "status", "reply", "created_at")} for row in rows]
+
+
 # ---------------------------------------------------------------- phía phụ huynh
 @router.get("/children/{child_id}")
 def list_for_parent(child_id: str, status: Literal["pending", "approved", "denied"] | None = None,
@@ -127,6 +141,29 @@ def list_for_parent(child_id: str, status: Literal["pending", "approved", "denie
         q = q.where(ChildRequest.status == status)
     rows = db.scalars(q.order_by(ChildRequest.id.desc()).offset(offset).limit(limit)).all()
     return [_out(r) for r in rows]
+
+
+def _approve_unblock(row: ChildRequest, request: Request, who: Principal, db: Session):
+    # Cập nhật cùng giao dịch với quyết định. Giữ nguyên SHA của ứng dụng đã ghép.
+    current = latest_policy(db, row.child_id)
+    policy = PolicyBody.model_validate_json(current.body_json) if current else default_policy(row.child_id)
+    subject = (row.subject or "").strip().casefold()
+    if not subject or subject == "unknown":
+        raise HTTPException(422, "Chưa xác định được ứng dụng hoặc tên miền")
+    matches = [r for r in policy.app_rules if r.name.strip().casefold().removesuffix(".exe")
+               == subject.removesuffix(".exe")]
+    if subject.endswith(".exe") or (matches and "." not in subject):
+        if not matches:
+            policy.app_rules.append(AppRule(name=subject, action="allow"))
+        for rule in matches:
+            rule.action, rule.group = "allow", None
+    else:
+        if "." not in subject or any(c.isspace() for c in subject):
+            raise HTTPException(422, "Tên miền cần được kiểm tra lại")
+        policy.domain_rules[subject] = "allow"
+    version = _new_version(db, request, who, row.child_id, policy, "policy_update",
+                           expected=current.version if current else 0, commit=False)
+    return version, _live_device_ids(db, row.child_id)
 
 
 def _decide(req_id: int, body: DecisionIn, request: Request, who: Principal, db: Session):
@@ -148,7 +185,9 @@ def _decide(req_id: int, body: DecisionIn, request: Request, who: Principal, db:
         db.rollback()
         raise HTTPException(409, "Yêu cầu này đã được xử lý")
 
-    created = None
+    created = update_policy = None
+    if body.status == "approved" and row.kind == "unblock":
+        update_policy = _approve_unblock(row, request, who, db)
     if body.status == "approved" and row.kind == "more_time":
         dev = db.get(Device, row.device_id)
         if dev and not dev.revoked:
@@ -167,14 +206,19 @@ def _decide(req_id: int, body: DecisionIn, request: Request, who: Principal, db:
                      "minutes": row.minutes, "subject": row.subject})
     db.commit()
     db.refresh(row)
-    return _out(row), created
+    return _out(row), created, update_policy
 
 
 @router.post("/{req_id}/decision")
 async def decide(req_id: int, body: DecisionIn, request: Request,
                  who: Principal = Depends(current_parent), db: Session = Depends(get_db)):
-    out, created = await run_in_threadpool(_decide, req_id, body, request, who, db)
+    out, created, changed = await run_in_threadpool(_decide, req_id, body, request, who, db)
     out["command_pushed"] = None
+    if changed:
+        version, devices = changed
+        out["policy_version"] = version
+        for did in devices:
+            await hub.push(did, {"op": "policy_updated", "version": version})
     if created:
         device_id, msg = created
         pushed = await hub.push(device_id, {"op": "cmd", **msg})   # máy online: tới trong vài giây

@@ -309,10 +309,23 @@ class PipeIpcServer:
 
     def __init__(self, core: IpcCore, name=r"\\.\pipe\ogk-agent"):
         self.core, self.name, self._stop = core, name, False
+        self._ready = threading.Event()
+        self.failure = None
 
     def start(self):
-        threading.Thread(target=self._accept_loop, daemon=True, name="ogk-ipc-accept").start()
+        threading.Thread(target=self._serve, daemon=True, name="ogk-ipc-accept").start()
+        if not self._ready.wait(5) or self.failure is not None:
+            self.stop()
+            raise OSError("Không tạo được Named Pipe cho Tray") from self.failure
         return self
+
+    def _serve(self):
+        try:
+            self._accept_loop()
+        except Exception as exc:
+            self.failure = exc
+        finally:
+            self._ready.set()
 
     def stop(self):
         self._stop = True
@@ -332,6 +345,7 @@ class PipeIpcServer:
         while not self._stop:
             h = win32pipe.CreateNamedPipe(self.name, win32pipe.PIPE_ACCESS_DUPLEX, mode,
                                           win32pipe.PIPE_UNLIMITED_INSTANCES, 65536, 65536, 0, sa)
+            self._ready.set()
             try:
                 win32pipe.ConnectNamedPipe(h, None)
             except pywintypes.error as exc:

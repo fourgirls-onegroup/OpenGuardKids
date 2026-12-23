@@ -113,6 +113,7 @@ class Event:
     type: str            # một trong các giá trị của EventType
     subject: str
     duration_sec: int
+    at_utc: datetime | None = None   # nội bộ, chỉ điền trường ts của sự kiện
 
 @dataclass(frozen=True)
 class Verdict:
@@ -137,6 +138,7 @@ class PolicyEnforcer:
         self._manual_lock = False
         self._pause_until: datetime | None = None    # F4: chế độ tạm nghỉ của phụ huynh (mặc định 2 giờ)
         self._extra: dict[str, int] = {}             # giây cộng thêm theo ngày
+        self._episode_day = None
         self._fired: set[int] = set()                # các ngưỡng đã cảnh báo
         self._prev_allowed: bool | None = None       # None = chưa từng chạy
         self._grace_deadline: datetime | None = None
@@ -171,6 +173,11 @@ class PolicyEnforcer:
     # ---- cập nhật mỗi giây ----
     def update(self, now_utc: datetime, used_today_sec: int) -> Verdict:
         events: list[Event] = []
+        day = self._day(now_utc)
+        if self._episode_day != day:
+            self._fired.clear()
+            self._reset_episode()
+            self._episode_day = day
         if self._manual_lock:
             return self._lock("remote_lock", MSG_REMOTE_LOCK, events)
 
@@ -239,7 +246,9 @@ class PolicyEnforcer:
             else:
                 msg = f"Em còn {warn} phút sử dụng máy tính trước khi {what}. Hãy sắp xếp hoàn thành việc đang làm nhé!"
             events.append(Event(EventType.quota_warning.value, d.limited_by, rem))
-        return Verdict(False, "ok", msg, limited, warn, None, rem, tuple(events))
+        # Phút lưu bài nằm trong hạn mức để quota 3 phút vẫn khóa đúng giây 180.
+        save_time = rem if 0 < rem <= GRACE_SEC else None
+        return Verdict(False, "ok", msg, limited, warn, save_time, rem, tuple(events))
 
     def _blocked(self, d: Decision, now_utc: datetime, limited: bool, events: list) -> Verdict:
         if self._locked_reason is not None:          # đã khóa từ trước thì giữ nguyên
@@ -258,6 +267,9 @@ class PolicyEnforcer:
         return self._lock(d.reason, d.message, events)
 
     # ---- lưu / khôi phục trạng thái (bước 7) ----
+    def clear_history(self, today: str) -> None:
+        self._extra = {day: sec for day, sec in self._extra.items() if day == today}
+
     def export_state(self) -> dict:
         out = {"extra": dict(self._extra), "manual_lock": self._manual_lock}
         if self._pause_until is not None:

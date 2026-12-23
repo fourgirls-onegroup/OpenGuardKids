@@ -123,6 +123,12 @@ class ProcessManager:
     def set_rules(self, rules: list[AppRule]) -> None:
         self._rules = list(rules)
 
+    def process_name(self, pid: int) -> str | None:
+        lookup = getattr(self._source, "process_name", None)
+        if lookup is not None:
+            return lookup(pid)
+        return next((p.name for p in self._source.list() if p.pid == pid), None)
+
     def scan(self) -> ScanResult:
         res = ScanResult()
         hash_rules = [r for r in self._rules if r.sha256]
@@ -155,6 +161,13 @@ class ProcessManager:
 # ---------------------------------------------------------------- nguồn thật (Windows)
 class PsutilSource:
     """Liệt kê tiến trình đang chạy bằng psutil (cần: pip install psutil)."""
+
+    def process_name(self, pid: int) -> str | None:
+        import psutil
+        try:
+            return psutil.Process(pid).name()
+        except psutil.Error:
+            return None
 
     def list(self) -> list[ProcInfo]:
         import psutil

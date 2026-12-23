@@ -29,7 +29,7 @@ import win32ts
 
 from agent.activity import NO_SESSION, IdleReceiver, ServiceActivitySource, SessionState
 from agent.integration import start_link
-from agent.runtime import LOG_NAME, build_core, default_data_dir, run_loop, setup_logging
+from agent.runtime import verify_data_acl, secure_agent_directory, LOG_NAME, build_core, default_data_dir, run_loop, setup_logging
 
 RETRY_CONFIG_SEC = 30
 SESSION_CHANGE = getattr(win32service, "SERVICE_CONTROL_SESSIONCHANGE", 14)
@@ -60,6 +60,9 @@ def _console_has_user(sid: int) -> bool:
         return False
 
 class OpenGuardKidsService(win32serviceutil.ServiceFramework):
+    # SCM dùng đúng Python đã cài phụ thuộc, kể cả khi không có pywin32 toàn hệ thống.
+    _exe_name_ = sys.executable
+    _exe_args_ = subprocess.list2cmdline(["-I", "-X", "utf8", str(Path(__file__).resolve())])
     _svc_name_ = "OpenGuardKidsAgent"
     _svc_display_name_ = "OpenGuard Kids Agent"
     _svc_description_ = "Quản lý thời gian dùng máy và ứng dụng cho trẻ em (OpenGuard Kids)."
@@ -90,6 +93,8 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
 
     def SvcDoRun(self):
         data_dir = default_data_dir()
+        secure_agent_directory(data_dir)
+        verify_data_acl(data_dir)
         log = setup_logging(data_dir)
         servicemanager.LogMsg(servicemanager.EVENTLOG_INFORMATION_TYPE,
                               servicemanager.PYS_SERVICE_STARTED, (self._svc_name_, ""))
@@ -119,7 +124,12 @@ class OpenGuardKidsService(win32serviceutil.ServiceFramework):
             # Trong Windows Service: mặc định bật tự khởi chạy lại Tray minh bạch (NT1/M3) và NetGuard WFP
             os.environ.setdefault("OGK_TRAY_AUTO_RESTART", "1")
             os.environ.setdefault("OGK_NET_GUARD", "1")
-            link = start_link(core, data_dir, log, user_session_active=lambda: not activity.sample()[0])          # PHẢI gọi trước run_loop: nó bọc core.tick
+            link = start_link(core, data_dir, log, user_session_active=lambda: not activity.sample()[0],
+                              wait=self._wait_stop)
+            if link.should_stop():
+                return
+            if link.net_guard is not None:
+                link.enable_browser_policy()
             def _should_stop(s: float) -> bool:
                 if self._wait_stop(s):
                     return True
@@ -151,10 +161,12 @@ def _debug_wait(seconds: float) -> bool:
     return False
 
 if __name__ == "__main__":
+    if sys.stdout is not None and hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
     if len(sys.argv) > 1 and sys.argv[1] == "debug":
         ap = argparse.ArgumentParser(prog="python agent\\service.py debug")
         ap.add_argument("--auto-dns", action="store_true",
-                        help="Tự trỏ DNS các card mạng đang bật về 127.0.0.1 / ::1 khi chạy và tự khôi phục DHCP khi dừng")
+                        help="Tự trỏ DNS các card mạng đang bật về 127.0.0.1 / ::1 khi chạy và tự khôi phục DNS ban đầu khi dừng")
         ap.add_argument("--net-guard", action="store_true",
                         help="Bật bộ lọc WFP động + chống vượt rào DNS/DoH/DoT/VPN/Safe Mode (cần Administrator)")
         ap.add_argument("--http-proxy", action="store_true",
@@ -185,6 +197,8 @@ if __name__ == "__main__":
             os.environ["OGK_TRAY_AUTO_RESTART"] = "1"
 
         data_dir = default_data_dir()
+        secure_agent_directory(data_dir)
+        verify_data_acl(data_dir)
         log = setup_logging(data_dir)
         if not any(isinstance(h, logging.StreamHandler) and not isinstance(h, logging.FileHandler)
                    for h in log.handlers):
@@ -199,21 +213,24 @@ if __name__ == "__main__":
         except OSError as e:
             log.warning("Không mở được cổng nhận báo cáo không-thao-tác (%s): coi như trẻ luôn đang dùng máy", e)
 
+        from agent.idle_helper import windows_input_available
         activity = ServiceActivitySource(
-            SessionState(), receiver, _active_console, _connect_state, has_user=_console_has_user
+            SessionState(), receiver, _active_console, _connect_state,
+            has_user=lambda sid: _console_has_user(sid) and windows_input_available(),
         )
 
         core = None
         link = None
         auto_dns_adapters: list[str] = []
         proxy_enabled = False
-        doh_disabled = False
         try:
             log.info("Chạy thử dịch vụ ở chế độ debug (thư mục dữ liệu: %s)", data_dir)
             core = build_core(data_dir, activity=activity, log=log)
             log.info("Đã nạp: chính sách v%s | lỗi nạp chính sách: %s", core.policy_version, core.load_error)
             link = start_link(core, data_dir, log, user_session_active=lambda: not activity.sample()[0])
 
+            if link.should_stop():
+                raise SystemExit("Chưa mở được Tray. Agent đã dừng.")
             use_auto_dns = dbg_args.auto_dns or dbg_args.net_guard or os.environ.get("OGK_AUTO_DNS", "0").strip() == "1"
             if link.dns is not None and link.dns.started and link.dns.proxy.config.bind_port == 53:
                 try:
@@ -221,7 +238,7 @@ if __name__ == "__main__":
                     if use_auto_dns:
                         auto_dns_adapters = win_dns.enable_local_dns()
                         if auto_dns_adapters:
-                            log.info("Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: %s (sẽ tự khôi phục DHCP khi dừng)",
+                            log.info("Đã tự động trỏ DNS (127.0.0.1 / ::1) cho: %s (sẽ tự khôi phục DNS ban đầu khi dừng)",
                                      ", ".join(auto_dns_adapters))
                         else:
                             log.warning("Không thể tự đổi DNS card mạng (cần chạy PowerShell Administrator).")
@@ -238,16 +255,7 @@ if __name__ == "__main__":
                     log.warning("Không kiểm tra được cấu hình DNS Windows: %s", exc)
 
             if dbg_args.net_guard:
-                try:
-                    from agent import win_dns
-                    done_doh = win_dns.set_browser_doh_policy(True)
-                    if done_doh:
-                        doh_disabled = True
-                        log.info("NetGuard: đã tắt DoH trình duyệt qua Policy (%s)", ", ".join(done_doh))
-                except PermissionError:
-                    log.warning("NetGuard: cần Administrator để đặt chính sách tắt DoH trình duyệt.")
-                except Exception as exc:
-                    log.warning("NetGuard: không đặt được chính sách DoH: %s", exc)
+                link.enable_browser_policy()
 
             if link.http_proxy is not None:
                 try:
@@ -281,20 +289,13 @@ if __name__ == "__main__":
                     log.info("Đã tắt Windows System Proxy")
                 except Exception:
                     log.exception("Không tắt được System Proxy")
-            if doh_disabled:
+            if auto_dns_adapters and not (link and link.net_guard):
                 try:
                     from agent import win_dns
-                    win_dns.set_browser_doh_policy(False)
-                    log.info("Đã khôi phục chính sách DoH trình duyệt")
+                    restored = win_dns.restore_dns()
+                    log.info("Đã khôi phục DNS ban đầu cho: %s", ", ".join(restored))
                 except Exception:
-                    pass
-            if auto_dns_adapters:
-                try:
-                    from agent import win_dns
-                    win_dns.restore_dns(auto_dns_adapters)
-                    log.info("Đã khôi phục DNS về DHCP cho: %s", ", ".join(auto_dns_adapters))
-                except Exception:
-                    log.exception("Không khôi phục được DNS về DHCP")
+                    log.exception("Không khôi phục được cấu hình DNS cũ")
             if link is not None:
                 link.stop()
             receiver.stop()
@@ -311,7 +312,7 @@ if __name__ == "__main__":
         if "install" in [a.lower() for a in sys.argv[1:]]:
             # M5: Cấu hình Service Recovery Options để SCM tự khởi động lại dịch vụ trong 5 giây nếu bị dừng bất ngờ
             subprocess.run(
-                ["sc", "failure", OpenGuardKidsService._svc_name_,
+                ["sc.exe", "failure", OpenGuardKidsService._svc_name_,
                  "reset=", "86400", "actions=", "restart/5000/restart/5000/restart/30000"],
-                capture_output=True, text=True, check=False,
+                check=True,
             )
