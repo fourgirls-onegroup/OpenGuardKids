@@ -340,7 +340,7 @@ OpenGuardKids/
 ├── server/             # OGK-Server (FastAPI), migrate.py, seed.py, gen_keys.py, purge.py, requirements.txt
 ├── dashboard/          # Dashboard phụ huynh & màn hình minh bạch cho trẻ (index.html)
 ├── tests/              # Bộ kiểm thử tự động (tests/server/, tests/agent/, tests/dns/)
-├── docs/               # PRIVACY.md, THREATMODEL.md, AI_USAGE.md, IPC_PROTOCOL.md
+├── docs/               # BaoCao.docx, BaoCaoKyThuatMang.pdf, PRIVACY.md, THREATMODEL.md, AI_USAGE.md
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
