@@ -1,0 +1,9 @@
+Windows localhost | test resolver | 2026-12-15 | DNS application PDUs
+01 UDP bad.test NXDOMAIN id=0x4f47
+2 tcp_query bad.test rcode 3
+3 udp_query sub.bad.test rcode 3
+4 udp_query BAD.TEST. rcode 3
+5 udp_query dns.google rcode 3
+6 udp_query use-application-dns.net rcode 3
+07 alternate local resolver bad.test 127.0.0.1
+08 direct loopback IP HTTP status 204

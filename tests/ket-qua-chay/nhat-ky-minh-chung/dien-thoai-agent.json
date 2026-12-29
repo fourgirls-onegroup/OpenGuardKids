@@ -1,0 +1,35 @@
+{
+  "physical_phone_screenshots": {
+    "profile": "Bé An",
+    "evidence": [
+      "05-dien-thoai-that-be-an-luu-chinh-sach.png",
+      "06-dien-thoai-that-be-an-cong-15-phut.png"
+    ],
+    "observed_weekday_quota_min": 135,
+    "dashboard_saved_version": 5,
+    "agent_acceptance_established_by_these_images": false
+  },
+  "live_agent_test_profile": "Thử Agent Windows",
+  "server_command": {
+    "action": "add_time",
+    "minutes": 15,
+    "created_at_utc": "2026-12-14 10:23:03.618554",
+    "ack_at_utc": "2026-12-14 10:23:03.636607",
+    "create_to_ack_seconds": 0.018,
+    "status": "acked"
+  },
+  "server_policy": {
+    "from_version": 3,
+    "to_version": 4,
+    "saved_at_utc": "2026-12-14 10:23:16.061652",
+    "server_save_to_agent_persistence_seconds": 3.256,
+    "weekday_quota_before_min": 130,
+    "weekday_quota_after_min": 130,
+    "modified_policy_fields": []
+  },
+  "physical_phone_agent_profile_screenshots": {
+    "profile": "Thử Agent Windows",
+    "saved_policy": "07-dien-thoai-that-agent-windows-luu-v4.png",
+    "add_time_command": "08-dien-thoai-that-agent-windows-cong-15-phut.png"
+  }
+}

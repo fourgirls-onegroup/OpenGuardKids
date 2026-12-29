@@ -1,0 +1,16 @@
+{
+  "scope": "real local HTTP and WebSocket and Windows Terminal Services, dedicated Hyper-V guest",
+  "session_before": 0,
+  "session_after": 4,
+  "heartbeat_seconds": 60,
+  "command": "lock",
+  "elapsed_post_roundtrip_seconds": 0.0197,
+  "elapsed_from_post_start_to_disconnect_seconds": 0.2274,
+  "manual_lock_cleared": true,
+  "unlock_observation_sec": 0.01566,
+  "wts_after_unlock": 4,
+  "wts_at_5s": 4,
+  "ws_up": true,
+  "lock_result": "pass",
+  "result": "no_session_reconnect"
+}

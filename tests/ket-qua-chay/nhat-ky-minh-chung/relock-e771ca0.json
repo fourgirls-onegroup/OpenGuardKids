@@ -1,0 +1,45 @@
+{
+  "scope": "real local HTTP and WebSocket and Windows Terminal Services, dedicated Hyper-V guest",
+  "session_before": 0,
+  "session_after": 4,
+  "heartbeat_seconds": 60,
+  "command": "lock",
+  "elapsed_post_roundtrip_seconds": 0.02836,
+  "elapsed_from_post_start_to_disconnect_seconds": 0.21565,
+  "result": "relocked",
+  "attempts": [
+    {
+      "source": 1,
+      "target": 2,
+      "error": 0,
+      "connected": true,
+      "state_after_login": 0,
+      "seconds": 1.3128,
+      "state_after": 4,
+      "manual_lock": true,
+      "ws": true
+    },
+    {
+      "source": 1,
+      "target": 3,
+      "error": 0,
+      "connected": true,
+      "state_after_login": 0,
+      "seconds": 2.362,
+      "state_after": 4,
+      "manual_lock": true,
+      "ws": true
+    },
+    {
+      "source": 1,
+      "target": 2,
+      "error": 0,
+      "connected": true,
+      "state_after_login": 0,
+      "seconds": 2.1988,
+      "state_after": 4,
+      "manual_lock": true,
+      "ws": true
+    }
+  ]
+}

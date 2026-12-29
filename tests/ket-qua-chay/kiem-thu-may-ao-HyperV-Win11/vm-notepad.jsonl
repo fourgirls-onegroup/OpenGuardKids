@@ -1,0 +1,6 @@
+{"folder": "SysWOW64", "trial": 1, "pid": 2328, "sha256": "379fc1db9e79001eba072b7a885144fb742c5b9c4b8dc8189919b680ac6f60ba", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.537694300000112}
+{"folder": "SysWOW64", "trial": 2, "pid": 3908, "sha256": "379fc1db9e79001eba072b7a885144fb742c5b9c4b8dc8189919b680ac6f60ba", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.2769843999999466}
+{"folder": "SysWOW64", "trial": 3, "pid": 4680, "sha256": "379fc1db9e79001eba072b7a885144fb742c5b9c4b8dc8189919b680ac6f60ba", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.408119799999895}
+{"folder": "System32", "trial": 1, "pid": 828, "sha256": "468ffe129c395abf6b21a09efdf261910a95fb98aa982ead73caa7b2b684577e", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.3429899000000205}
+{"folder": "System32", "trial": 2, "pid": 4288, "sha256": "468ffe129c395abf6b21a09efdf261910a95fb98aa982ead73caa7b2b684577e", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.3168710999998439}
+{"folder": "System32", "trial": 3, "pid": 1004, "sha256": "468ffe129c395abf6b21a09efdf261910a95fb98aa982ead73caa7b2b684577e", "exit_before": 0, "matched": [], "exit_after": 0, "elapsed": 1.2812750000000506}

@@ -1,0 +1,8 @@
+﻿OpenGuard Kids 313d20b | Windows
+pytest: 676 đạt, 7 bỏ qua theo môi trường. T1–T7 nằm trong recheck.xml.
+A03: 180,031 giây so với 180,040 giây, hoạt động cố định. Không thay cho đo Agent thực một giờ.
+A05: Chỉ xét PID của bản sao. Quét ngay dừng 5/6 theo SHA-256. Đợi 1 giây thì cả 6 tự thoát trước khi quét. Không xác nhận ngăn mở giao diện Notepad.
+A06–07: Bộ lọc nội bộ, không truy vấn DNS bên ngoài. Chặn 20/20 miền công khai và 10/10 mô phỏng theo nhãn. Không chặn nhầm 30 miền cho phép và 20 miền giáo dục chọn thêm ngoài mẫu. Chưa đánh giá phân loại độc lập.
+A09: Đính kèm lần chạy riêng cùng commit, Windows loopback, tắt WebSocket, heartbeat 60 giây, kiểm tra phụ giữa chu kỳ, 33/33.
+NetGuard: 10/10 lượt đọc card và DNS. Không đo thao tác khôi phục DNS. Kiểm thử NetGuard trong pytest dùng đối tượng giả.
+Chạy lại bằng Python từ thư mục gốc bản sạch với PYTHONPATH trỏ đến thư mục đó. Các tập lệnh đặt ở thư mục cha. check.py và immediate.py chỉ dành cho máy Windows thử nghiệm, có mở và dừng bản sao Notepad.

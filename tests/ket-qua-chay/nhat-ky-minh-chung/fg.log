@@ -1,0 +1,27 @@
+initial foreground available True
+t=00s foreground python.exe test windows 1
+t=01s foreground python.exe test windows 1
+t=02s foreground python.exe test windows 1
+t=03s foreground other test windows 1
+t=04s foreground other test windows 1
+t=05s foreground other test windows 1
+t=06s foreground other test windows 1
+t=07s foreground other test windows 1
+t=08s foreground other test windows 1
+t=09s foreground other test windows 1
+t=10s foreground other test windows 1
+initial foreground available True
+t=11s foreground pythonw.exe test windows 2
+t=12s foreground pythonw.exe test windows 2
+t=13s foreground other test windows 2
+t=14s foreground other test windows 2
+t=15s foreground other test windows 2
+t=16s foreground other test windows 2
+t=17s foreground other test windows 2
+t=18s foreground other test windows 2
+t=19s foreground other test windows 2
+t=20s foreground other test windows 2
+elapsed 20.015
+expected from foreground samples 4
+app_stop [('python.exe', 2), ('pythonw.exe', 2)] total 4
+PASS foreground only - no double counting

@@ -1,0 +1,34 @@
+{
+  "samples": 1000,
+  "dns_without_agent": {
+    "samples": 1000,
+    "p50_ms": 0.383,
+    "p95_ms": 0.623,
+    "max_ms": 5.884,
+    "mean_ms": 0.406
+  },
+  "dns_with_agent_allow": {
+    "samples": 1000,
+    "p50_ms": 0.839,
+    "p95_ms": 1.376,
+    "max_ms": 2.38,
+    "mean_ms": 0.922
+  },
+  "dns_with_agent_block": {
+    "samples": 1000,
+    "p50_ms": 0.486,
+    "p95_ms": 0.813,
+    "max_ms": 2.275,
+    "mean_ms": 0.54
+  },
+  "policy_apply_local": {
+    "samples": 1000,
+    "p50_ms": 0.004,
+    "p95_ms": 0.004,
+    "max_ms": 0.036,
+    "mean_ms": 0.004
+  },
+  "process_cpu_percent": 102.5,
+  "process_rss_idle_mb": 27.44,
+  "process_rss_peak_mb": 27.67
+}

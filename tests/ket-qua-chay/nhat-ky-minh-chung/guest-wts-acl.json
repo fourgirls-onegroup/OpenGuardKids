@@ -1,0 +1,8 @@
+﻿{
+    "username":  "OGKRetest",
+    "administrator":  false,
+    "control_file_readable":  true,
+    "read_database":  "UnauthorizedAccessException",
+    "open_database_for_write":  "UnauthorizedAccessException",
+    "result":  "pass"
+}

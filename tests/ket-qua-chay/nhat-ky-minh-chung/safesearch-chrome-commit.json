@@ -1,0 +1,41 @@
+{
+  "browser": "Chrome/159.0.8154.58",
+  "profile": "clean local Windows profile, no sign-in",
+  "requested_url": "https://www.google.com/safesearch?hl=en",
+  "navigation_error": null,
+  "document_responses": [
+    {
+      "url": "https://www.google.com/safesearch?hl=en",
+      "status": 200,
+      "remoteIPAddress": "127.0.0.1",
+      "protocol": "h2"
+    }
+  ],
+  "displayed_page": {
+    "url": "https://www.google.com/safesearch?hl=en",
+    "title": "Your SafeSearch setting",
+    "text": "Sign in\nSafeSearch\nFiltering on\nSafeSearch helps you manage explicit content in your search results, like sexual activity and graphic violence\nYou can't change your SafeSearch setting at the moment because someone else, like a parent or administrator, controls settings on the network, browser or device that you’re using\nMore about SafeSearch\nFeedback",
+    "radioStates": []
+  },
+  "filtering_on": true,
+  "setting_change_unavailable": true,
+  "checkout_dns_listener": "127.0.0.1:12453",
+  "checkout_dns_upstream": "1.1.1.1",
+  "checkout_dns_https_connections": [
+    {
+      "peer": "216.239.38.120:443",
+      "answer": ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 36179\n;; flags: qr aa rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0\n;; QUESTION SECTION:\n;www.google.com.                IN      A\n;; ANSWER SECTION:\nwww.google.com.         300     IN      CNAME   forcesafesearch.google.com.\nforcesafesearch.google.com. 76665   IN      A       216.239.38.120",
+      "connected": true
+    },
+    {
+      "peer": "216.239.38.120:443",
+      "answer": ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 17317\n;; flags: qr aa rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0\n;; QUESTION SECTION:\n;www.google.com.                IN      A\n;; ANSWER SECTION:\nwww.google.com.         300     IN      CNAME   forcesafesearch.google.com.\nforcesafesearch.google.com. 79799   IN      A       216.239.38.120",
+      "connected": true
+    },
+    {
+      "peer": "216.239.38.120:443",
+      "answer": ";; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 25210\n;; flags: qr aa rd ra; QUERY: 1, ANSWER: 2, AUTHORITY: 0, ADDITIONAL: 0\n;; QUESTION SECTION:\n;www.google.com.                IN      A\n;; ANSWER SECTION:\nwww.google.com.         300     IN      CNAME   forcesafesearch.google.com.\nforcesafesearch.google.com. 83985   IN      A       216.239.38.120",
+      "connected": true
+    }
+  ]
+}

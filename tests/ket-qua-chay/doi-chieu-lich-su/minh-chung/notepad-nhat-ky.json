@@ -1,0 +1,17 @@
+[
+  {
+    "original": "C:\\WINDOWS\\System32\\notepad.exe",
+    "sha256": "2d0b3948c1edc5c6a1d1f3e3658613252cfbbfa1b98b46cb7cc8e5bf2efb158f",
+    "copy_same_sha256": true,
+    "result": "opened_process_exited_before_agent_match",
+    "exit_code": 0
+  },
+  {
+    "original": "C:\\WINDOWS\\SysWOW64\\notepad.exe",
+    "sha256": "bca9e2c28775e1d41ca1011db4ee3593bac1b34730a721a2b154aa6d0ccecf8f",
+    "copy_same_sha256": true,
+    "result": "agent_stopped_renamed_notepad",
+    "observed_process": "game.exe",
+    "agent_enforcement_count": 1
+  }
+]

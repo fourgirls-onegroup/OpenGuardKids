@@ -1,0 +1,52 @@
+Windows WLAN | Agent core | synthetic activity and events | heartbeat 10 s
+Local server through encrypted external tunnel | time from observed reconnect
+2026-12-15T11:24:34.7552391+07:00 guard ready
+2026-12-15T11:24:35.3622906+07:00 Disabled
+2026-12-15T11:27:35.6348649+07:00 elapsed_s=180.2701373
+2026-12-15T11:27:42.8185550+07:00 Up guard=False
+2026-12-15T11:27:48.7821544+07:00 Up guard=True
+
+22450.222 Wi-Fi connected; encrypted external heartbeat OK; policy 2
+22472.351 offline start; used_s 23 synthetic events 3
+22475.369 online False used_s 26 policy 2 queued 3
+22480.377 online False used_s 31 policy 2 queued 3
+22485.385 online False used_s 36 policy 2 queued 3
+22490.391 online False used_s 41 policy 2 queued 3
+22495.401 online False used_s 46 policy 2 queued 3
+22500.41 online False used_s 51 policy 2 queued 3
+22505.417 online False used_s 56 policy 2 queued 3
+22510.424 online False used_s 61 policy 2 queued 3
+22515.431 online False used_s 66 policy 2 queued 3
+22520.438 online False used_s 71 policy 2 queued 3
+22525.445 online False used_s 76 policy 2 queued 3
+22530.453 online False used_s 81 policy 2 queued 3
+22535.464 online False used_s 86 policy 2 queued 3
+22540.473 online False used_s 91 policy 2 queued 3
+22545.481 online False used_s 96 policy 2 queued 3
+22550.489 online False used_s 102 policy 2 queued 3
+22555.497 online False used_s 106 policy 2 queued 3
+22560.507 online False used_s 111 policy 2 queued 3
+22565.514 online False used_s 117 policy 2 queued 3
+22570.52 online False used_s 122 policy 2 queued 3
+22575.527 online False used_s 127 policy 2 queued 3
+22580.534 online False used_s 132 policy 2 queued 3
+22585.542 online False used_s 136 policy 2 queued 3
+22590.552 online False used_s 142 policy 2 queued 3
+22595.56 online False used_s 147 policy 2 queued 3
+22600.582 online False used_s 152 policy 2 queued 3
+22605.59 online False used_s 157 policy 2 queued 3
+22610.598 online False used_s 162 policy 2 queued 3
+22615.605 online False used_s 167 policy 2 queued 3
+22620.613 online False used_s 172 policy 2 queued 3
+22625.621 online False used_s 177 policy 2 queued 3
+22630.629 online False used_s 182 policy 2 queued 3
+22635.638 online False used_s 187 policy 2 queued 3
+22640.645 online False used_s 192 policy 2 queued 3
+22645.654 online False used_s 197 policy 2 queued 3
+22650.661 online False used_s 202 policy 2 queued 3
+22655.698 online False used_s 207 policy 2 queued 3
+22659.725 WLAN connected offline counter delta 188 same policy True
+22661.756 new tunnel ready after_s 2.03
+22665.296 queue empty and sync online after_s 5.571 queued 0 online True
+22665.701 server events 3 repeat inserted 0 duplicates 3 final count 3
+1 passed, 1 warning in 220.38s (0:03:40)

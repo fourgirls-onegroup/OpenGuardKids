@@ -1,0 +1,46 @@
+{
+  "scope": "real Windows processes and localhost sockets, deliberate loopback path interruption, no adapter modification",
+  "input": "continuous activity controlled by the test",
+  "heartbeat_sec": 1,
+  "isolated_network_path": {
+    "offline": {
+      "pid": 30616,
+      "online": false,
+      "version": 1,
+      "usage": 4,
+      "outbox": 2
+    },
+    "recovery_sec": 1.0202,
+    "server_stayed_up": true
+  },
+  "server_process_stop": {
+    "offline": {
+      "pid": 30616,
+      "online": false,
+      "version": 1,
+      "usage": 9,
+      "outbox": 2
+    },
+    "recovery_sec": 3.278
+  },
+  "agent_process_termination": {
+    "before": {
+      "pid": 30616,
+      "online": true,
+      "version": 1,
+      "usage": 32,
+      "outbox": 0
+    },
+    "after": {
+      "pid": 35584,
+      "online": true,
+      "version": 1,
+      "usage": 35,
+      "outbox": 0
+    },
+    "manual_recovery_sec": 3.3942,
+    "saved_use_seconds": 32,
+    "lost_seconds_observed": 0,
+    "scm_recovery": "not under test"
+  }
+}

@@ -1,0 +1,57 @@
+﻿[
+    {
+        "module":  "windows_service.py",
+        "source_sha256":  "7258FACD966829CA37201EAD095E9ABF3AB97B981C9A6ED729BA36DEFA2D0AAF",
+        "installed_candidates":  [
+                                     {
+                                         "relative_path":  "runtime311\\Lib\\site-packages\\dns_proxy\\windows_service.py",
+                                         "sha256":  "674B07CF0D2DE5B34884379C7853DD2DF74A83537CAA0F50C7E0ADA88CFE025E",
+                                         "matches_commit":  false
+                                     }
+                                 ]
+    },
+    {
+        "module":  "server.py",
+        "source_sha256":  "08ADFB4228D7B537D5073C6198AB35B09B6FD6B8718873159F8789DD0BD2E75A",
+        "installed_candidates":  [
+                                     {
+                                         "relative_path":  "runtime311\\Lib\\site-packages\\dns_proxy\\server.py",
+                                         "sha256":  "AA525D6CF0A8C0FBE50BC31F485686D8C621F8617D3D05EA6EBBA1DEFD6C967E",
+                                         "matches_commit":  false
+                                     }
+                                 ]
+    },
+    {
+        "module":  "resolver.py",
+        "source_sha256":  "05DEB23115BC26301513C95BE16E8CD71150BE4956A3DC2966621CAA4B285332",
+        "installed_candidates":  [
+                                     {
+                                         "relative_path":  "runtime311\\Lib\\site-packages\\dns_proxy\\resolver.py",
+                                         "sha256":  "8D58E126B4109B506A815B0F2BC7B7BA48D7C336AB712AB16B4D5A3DDB28A57B",
+                                         "matches_commit":  false
+                                     }
+                                 ]
+    },
+    {
+        "module":  "filter.py",
+        "source_sha256":  "B785F4754654709F811E3BB327059E5E4E8258AE27F9AB341440B84647181E60",
+        "installed_candidates":  [
+                                     {
+                                         "relative_path":  "runtime311\\Lib\\site-packages\\dns_proxy\\filter.py",
+                                         "sha256":  "2D1DCDC27946660FAD370AD4F5952871DD4A6D1D6081134D0D14B353FEC67EBC",
+                                         "matches_commit":  false
+                                     }
+                                 ]
+    },
+    {
+        "module":  "config.py",
+        "source_sha256":  "5D0399292BC674DA0AF28C8EE0D01F706F886B94B191E9194D89B54B5860CBE0",
+        "installed_candidates":  [
+                                     {
+                                         "relative_path":  "runtime311\\Lib\\site-packages\\dns_proxy\\config.py",
+                                         "sha256":  "EE8BC8858457F307CB6D8C85B72CEC52D6ADE49268D108231F1EE6054700B342",
+                                         "matches_commit":  false
+                                     }
+                                 ]
+    }
+]

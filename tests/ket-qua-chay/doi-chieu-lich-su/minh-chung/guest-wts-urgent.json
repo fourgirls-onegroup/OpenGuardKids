@@ -1,0 +1,10 @@
+{
+  "scope": "real local HTTP and WebSocket and Windows Terminal Services, dedicated Hyper-V guest",
+  "session_before": 0,
+  "session_after": 4,
+  "heartbeat_seconds": 60,
+  "command": "lock",
+  "elapsed_post_roundtrip_seconds": 0.02358,
+  "elapsed_from_post_start_to_disconnect_seconds": 0.46707,
+  "result": "pass"
+}

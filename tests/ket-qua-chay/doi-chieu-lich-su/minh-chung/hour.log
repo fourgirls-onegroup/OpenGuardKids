@@ -1,0 +1,14 @@
+2026-12-14T12:55:46.909664+00:00 START Windows 3600s elapsed; activity held true in test
+2026-12-14T13:00:46.910369+00:00 elapsed=300.001s counted=300s
+2026-12-14T13:05:46.910510+00:00 elapsed=600.001s counted=600s
+2026-12-14T13:10:46.910270+00:00 elapsed=900.001s counted=900s
+2026-12-14T13:15:46.910116+00:00 elapsed=1200.000s counted=1200s
+2026-12-14T13:20:46.910094+00:00 elapsed=1500.000s counted=1500s
+2026-12-14T13:25:46.910133+00:00 elapsed=1800.000s counted=1800s
+2026-12-14T13:30:46.910363+00:00 elapsed=2100.001s counted=2100s
+2026-12-14T13:35:46.910366+00:00 elapsed=2400.001s counted=2400s
+2026-12-14T13:40:46.910646+00:00 elapsed=2700.001s counted=2700s
+2026-12-14T13:45:46.910027+00:00 elapsed=3000.000s counted=3000s
+2026-12-14T13:50:46.910432+00:00 elapsed=3300.001s counted=3300s
+2026-12-14T13:55:46.910342+00:00 elapsed=3600.001s counted=3600s
+{"start_utc": "2026-12-14T12:55:46.909664+00:00", "end_utc": "2026-12-14T13:55:46.910342+00:00", "windows_wall_clock_elapsed_sec": 3600.000678, "counter_sec": 3600, "error_sec": -0.000678, "limit_sec": 30, "activity_signal": "controlled active input, not manual keyboard activity", "pass": true}

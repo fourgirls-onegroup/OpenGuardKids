@@ -1,0 +1,24 @@
+Phone | trusted touch pointerdown on Save | estimated Windows monotonic time (ms)
+{
+  "v": 2.0,
+  "q": 135.0,
+  "ms": 21502885.6956,
+  "rtt": 354.0,
+  "age": 23034.0,
+  "received": 21503477.613399997,
+  "touch": true,
+  "mobile": true
+}
+Agent | after apply_policy and save_state (ms)
+{"v": 2, "ms": 21514595.283400003, "q": 135}
+Verified against server policy
+{
+  "mobile_touch": true,
+  "policy_version": 2,
+  "weekday_min": 135,
+  "elapsed_ms": 11709.59,
+  "sync_rtt_ms": 354.0,
+  "sync_age_ms": 23034.0,
+  "same_child_policy_verified": true
+}
+Clock offset estimated at midpoint of shortest recent round trip. One sample.

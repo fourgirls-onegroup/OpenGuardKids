@@ -1,0 +1,38 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\admin\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Scripts\python.exe
+rootdir: C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\work\ha742
+configfile: pytest.ini
+plugins: anyio-4.16.0
+collecting ... collected 7 items
+
+tests/server/test_e2e_flow.py::test_t1_policy_change_reaches_tray_and_is_audited 
+[M4] T1 độ trễ dashboard -> Tray: 1.06s (heartbeat test = 1s)
+PASSED
+tests/server/test_e2e_flow.py::test_t2_urgent_commands_within_5s_via_websocket 
+[M4] T2 khóa 0.11s | mở khóa 0.11s | cộng giờ 0.09s (yêu cầu <= 5s)
+PASSED
+tests/server/test_e2e_flow.py::test_t3_extra_time_request_full_roundtrip 
+[M4] T3 duyệt -> Tray thấy phản hồi: 0.92s
+PASSED
+tests/server/test_e2e_flow.py::test_t4_block_is_explained_and_reported PASSED
+tests/server/test_e2e_flow.py::test_t5_offline_cache_idempotent_sync_and_hmac_reject 
+[M5] T5 phục hồi sau khi bật lại server: 0.22s | nhận lại chính sách đúng: 1.06s
+PASSED
+tests/server/test_e2e_flow.py::test_t6_dns_proxy_full_integration PASSED
+tests/server/test_e2e_flow.py::test_t7_policy_domain_block_pushes_instantly_over_websocket 
+[M4] T7 cập nhật domain_rules qua WS: 0.05s (heartbeat=30s)
+PASSED
+
+============================== warnings summary ===============================
+..\..\..\..\..\..\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\admin\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/server/test_e2e_flow.py::test_t2_urgent_commands_within_5s_via_websocket
+tests/server/test_e2e_flow.py::test_t7_policy_domain_block_pushes_instantly_over_websocket
+  C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\work\ha742\agent\integration.py:95: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+    raw = self._ws.recv(timeout=timeout) if timeout is not None else self._ws.recv()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\outputs\ha742\run2.xml -
+======================= 7 passed, 3 warnings in 21.41s ========================

@@ -1,0 +1,635 @@
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+......................................................................s. [ 34%]
+........................................................................ [ 45%]
+...........................F............................................ [ 57%]
+........................................s....................FFFFFFF.FFF [ 68%]
+FF...F.........................sssss.................................... [ 80%]
+........................................................................ [ 91%]
+.....................................................                    [100%]
+================================== FAILURES ===================================
+________________ test_end_to_end_simulation_passes_every_step _________________
+
+tmp_path = WindowsPath('C:/Users/admin/Documents/Codex/2026-12-14/th-c-hi-n-l-i/work/h742tmp0/test_end_to_end_simulation_pas0')
+
+    def test_end_to_end_simulation_passes_every_step(tmp_path):
+        report_path = tmp_path / "e2e.json"
+        result = subprocess.run([sys.executable, str(ROOT / "agent" / "scripts" / "e2e_simulation.py"), "--report", str(report_path)],
+                                capture_output=True, text=True, cwd=ROOT, timeout=180)
+>       report = json.loads(report_path.read_text(encoding="utf-8"))
+                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_e2e_simulation.py:14: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/Users/admin/Documents/Codex/2026-12-14/th-c-hi-n-l-i/work/h742tmp0/test_end_to_end_simulation_pas0/e2e.json')
+mode = 'r', buffering = -1, encoding = 'utf-8', errors = None, newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: 'C:\\Users\\admin\\Documents\\Codex\\2026-12-14\\th-c-hi-n-l-i\\work\\h742tmp0\\test_end_to_end_simulation_pas0\\e2e.json'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: FileNotFoundError
+________ test_standalone_runtime_serves_dns_and_ipc_and_stops_cleanly _________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B614E0>
+
+    def test_standalone_runtime_serves_dns_and_ipc_and_stops_cleanly(make_runtime):
+>       runtime = make_runtime()
+                  ^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:65: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+__________ test_missing_ipc_token_disables_ipc_but_not_dns_filtering __________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B637E0>
+
+    def test_missing_ipc_token_disables_ipc_but_not_dns_filtering(make_runtime):
+>       runtime = make_runtime(ipc=False)
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:82: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+____________________ test_runtime_cannot_be_started_twice _____________________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B60680>
+
+    def test_runtime_cannot_be_started_twice(make_runtime):
+>       runtime = make_runtime()
+                  ^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:89: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+____________ test_the_runtime_can_be_restarted_and_keeps_its_state ____________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B60860>
+
+    def test_the_runtime_can_be_restarted_and_keeps_its_state(make_runtime):
+>       first = make_runtime()
+                ^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:96: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+____ test_a_busy_dns_port_fails_fast_with_guidance_and_releases_everything ____
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B63240>
+tmp_path = WindowsPath('C:/Users/admin/Documents/Codex/2026-12-14/th-c-hi-n-l-i/work/h742tmp0/test_a_busy_dns_port_fails_fas0')
+
+    def test_a_busy_dns_port_fails_fast_with_guidance_and_releases_everything(make_runtime, tmp_path):
+        """Regression: the failed start used to hang forever in IPCServer.stop()."""
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            busy = blocker.getsockname()[1]
+            ipc_port = free_port()
+>           runtime = make_runtime(dns_port=busy, ipc_port=ipc_port)
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+____________ test_permission_denied_on_port_53_explains_what_to_do ____________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B50220>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001E3C1BD1010>
+
+    def test_permission_denied_on_port_53_explains_what_to_do(make_runtime, monkeypatch):
+        from agent.dns_proxy.server import DNSProxyServer
+        monkeypatch.setattr(DNSProxyServer, "start_in_background",
+                            lambda self: (_ for _ in ()).throw(PermissionError(13, "Permission denied")))
+>       runtime = make_runtime()
+                  ^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+__________ test_a_busy_ipc_port_stops_the_already_running_dns_proxy ___________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1C03420>
+
+    def test_a_busy_ipc_port_stops_the_already_running_dns_proxy(make_runtime):
+        with socket.socket() as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            blocker.listen(1)
+>           runtime = make_runtime(ipc_port=blocker.getsockname()[1])
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+__________________ test_short_ipc_token_is_refused_at_start ___________________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B50720>
+
+    def test_short_ipc_token_is_refused_at_start(make_runtime):
+>       runtime = make_runtime(ipc_token="short")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:162: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+___ test_dns_filtering_runs_even_when_the_management_server_is_down_at_boot ___
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B516C0>
+
+    def test_dns_filtering_runs_even_when_the_management_server_is_down_at_boot(make_runtime):
+        """Regression: failed enrollment at start-up used to prevent the DNS proxy from ever starting."""
+        mock = MockManagementServer("ABCD1234", signing_master_key=KEY).start()
+        mock.stop()
+>       runtime = make_runtime(mock=mock)
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:173: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+__________ test_full_wiring_policy_blocking_events_and_tray_liveness __________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B519E0>
+
+    def test_full_wiring_policy_blocking_events_and_tray_liveness(make_runtime):
+        mock = MockManagementServer("ABCD1234", signing_master_key=KEY).start()
+        mock.set_policy(5, domain_rules={"blocked.test": "block"})
+>       runtime = make_runtime(mock=mock)
+                  ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:197: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+________ test_runtime_stop_is_prompt_while_the_websocket_is_connected _________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B52F20>
+
+    def test_runtime_stop_is_prompt_while_the_websocket_is_connected(make_runtime):
+        mock = MockManagementServer("ABCD1234", signing_master_key=KEY).start()
+>       runtime = make_runtime(mock=mock, heartbeat_seconds=60)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:224: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+______________ test_restarted_runtime_reuses_stored_credentials _______________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1B53BA0>
+
+    def test_restarted_runtime_reuses_stored_credentials(make_runtime):
+        mock = MockManagementServer("ABCD1234", signing_master_key=KEY).start()
+>       first = make_runtime(mock=mock)
+                ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:237: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+_______________ test_runtime_periodically_purges_expired_events _______________
+
+make_runtime = <function make_runtime.<locals>.factory at 0x000001E3C1C0D760>
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001E3C1BFA6F0>
+
+    def test_runtime_periodically_purges_expired_events(make_runtime, monkeypatch):
+        from agent.dns_proxy import runtime as runtime_module
+        from agent.dns_proxy.storage import MAX_EVENT_AGE_SECONDS
+        monkeypatch.setattr(runtime_module, 'MAINTENANCE_INTERVAL_SECONDS', 0.05)
+>       runtime = make_runtime()
+                  ^^^^^^^^^^^^^^
+
+tests\dns\test_runtime.py:281: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+tests\dns\test_runtime.py:47: in factory
+    runtime = OpenGuardRuntime(config=config, settings=RuntimeSettings(**values), environ={})
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:111: in __init__
+    merged = {**load_env_file(env_file), **base_env}     # real environment variables win over the file
+                ^^^^^^^^^^^^^^^^^^^^^^^
+agent\dns_proxy\runtime.py:57: in load_env_file
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), start=1):
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1027: in read_text
+    with self.open(mode='r', encoding=encoding, errors=errors) as f:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = WindowsPath('C:/ProgramData/OpenGuardKids/DNSProxy/service.env')
+mode = 'r', buffering = -1, encoding = 'utf-8-sig', errors = None
+newline = None
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed to by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       PermissionError: [Errno 13] Permission denied: 'C:\\ProgramData\\OpenGuardKids\\DNSProxy\\service.env'
+
+C:\Users\admin\OneDrive\Desktop\git-calculator\.python\cpython-3.12.16-windows-x86_64-none\Lib\pathlib.py:1013: PermissionError
+============================== warnings summary ===============================
+..\..\..\..\..\..\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\admin\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/server/test_e2e_flow.py::test_t2_urgent_commands_within_5s_via_websocket
+tests/server/test_e2e_flow.py::test_t7_policy_domain_block_pushes_instantly_over_websocket
+  C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\work\ha742\agent\integration.py:95: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+    raw = self._ws.recv(timeout=timeout) if timeout is not None else self._ws.recv()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\dns\test_cli.py:53: pywin32 is installed: the real wrapper is active (exercise it on Windows, see README)
+SKIPPED [1] tests\dns\test_local_sqlite_cache_queue.py:351: POSIX permission bits
+SKIPPED [1] tests\dns\test_service_process.py:95: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:109: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:119: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:127: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:148: uses POSIX signals; on Windows use the Windows Service tests
+FAILED tests/dns/test_e2e_simulation.py::test_end_to_end_simulation_passes_every_step
+FAILED tests/dns/test_runtime.py::test_standalone_runtime_serves_dns_and_ipc_and_stops_cleanly
+FAILED tests/dns/test_runtime.py::test_missing_ipc_token_disables_ipc_but_not_dns_filtering
+FAILED tests/dns/test_runtime.py::test_runtime_cannot_be_started_twice - Perm...
+FAILED tests/dns/test_runtime.py::test_the_runtime_can_be_restarted_and_keeps_its_state
+FAILED tests/dns/test_runtime.py::test_a_busy_dns_port_fails_fast_with_guidance_and_releases_everything
+FAILED tests/dns/test_runtime.py::test_permission_denied_on_port_53_explains_what_to_do
+FAILED tests/dns/test_runtime.py::test_a_busy_ipc_port_stops_the_already_running_dns_proxy
+FAILED tests/dns/test_runtime.py::test_short_ipc_token_is_refused_at_start - ...
+FAILED tests/dns/test_runtime.py::test_dns_filtering_runs_even_when_the_management_server_is_down_at_boot
+FAILED tests/dns/test_runtime.py::test_full_wiring_policy_blocking_events_and_tray_liveness
+FAILED tests/dns/test_runtime.py::test_runtime_stop_is_prompt_while_the_websocket_is_connected
+FAILED tests/dns/test_runtime.py::test_restarted_runtime_reuses_stored_credentials
+FAILED tests/dns/test_runtime.py::test_runtime_periodically_purges_expired_events
+14 failed, 608 passed, 7 skipped, 3 warnings in 143.30s (0:02:23)

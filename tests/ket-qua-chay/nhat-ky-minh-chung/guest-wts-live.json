@@ -1,0 +1,10 @@
+{
+  "environment": "dedicated Hyper-V Windows guest",
+  "session_id": 1,
+  "username": "OGKRetest",
+  "state_before": 0,
+  "schedule_verdict": "outside_schedule",
+  "state_after": 4,
+  "elapsed_to_disconnect_sec": 0.19073,
+  "result": "pass"
+}

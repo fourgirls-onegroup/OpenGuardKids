@@ -1,0 +1,39 @@
+﻿
+
+Name           : OpenGuardKidsAgent
+State          : Running
+StartMode      : Manual
+PSComputerName : OpenGuardKids-Win11-Acceptance
+RunspaceId     : d7611dea-c6d9-4a9e-9e96-ea5adc0e0274
+
+SafeBoot Minimal registered: False
+SafeBoot Network registered: False
+The operation completed successfully.
+The operation completed successfully.
+description             OGK temporary safe mode
+safeboot                Minimal
+
+
+
+Name                             State Uptime           Heartbeat
+----                             ----- ------           ---------
+OpenGuardKids-Win11-Acceptance Running 00:00:09.6830000 NoContact
+
+
+An error has occurred which Windows PowerShell cannot handle. A remote session might have ended.
+
+Name                             State Uptime                       Heartbeat
+----                             ----- ------                       ---------
+OpenGuardKids-Win11-Acceptance Running 00:18:29.1680000 OkApplicationsUnknown
+
+
+Normal boot
+
+
+Name           : OpenGuardKidsAgent
+Status         : Running
+PSComputerName : OpenGuardKids-Win11-Acceptance
+RunspaceId     : 6ad11ca3-fe4d-4197-ae7a-3a32ce92bf74
+
+
+

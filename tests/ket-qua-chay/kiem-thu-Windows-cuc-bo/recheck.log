@@ -1,0 +1,19 @@
+........................................................................ [ 10%]
+........................................................................ [ 21%]
+........................................................................ [ 31%]
+........................................s............................... [ 42%]
+........................................................................ [ 52%]
+........................................................................ [ 63%]
+..........s............................................................. [ 73%]
+.sssss.................................................................. [ 84%]
+........................................................................ [ 94%]
+...................................                                      [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\dns\test_cli.py:53: pywin32 is installed: the real wrapper is active (exercise it on Windows, see README)
+SKIPPED [1] tests\dns\test_local_sqlite_cache_queue.py:351: POSIX permission bits
+SKIPPED [1] tests\dns\test_service_process.py:95: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:109: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:119: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:127: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:148: uses POSIX signals; on Windows use the Windows Service tests
+676 passed, 7 skipped in 258.39s (0:04:18)

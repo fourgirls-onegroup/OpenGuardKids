@@ -1,0 +1,33 @@
+﻿Microsoft Windows 11 Enterprise Evaluation
+8 PASS 13.864 s {'ipv4': ['127.0.0.1'], 'ipv6': ['::1']}
+9 PASS 16.201 s {'ipv4': ['127.0.0.1'], 'ipv6': ['::1']}
+10 PASS 11.384 s {'ipv4': ['127.0.0.1'], 'ipv6': ['::1']}
+local device config: True link present: True
+[SC] ChangeServiceConfig2 SUCCESS
+Installing service OpenGuardKidsAgent
+Service installed
+[SC] QueryServiceConfig SUCCESS
+
+SERVICE_NAME: OpenGuardKidsAgent
+        TYPE               : 10  WIN32_OWN_PROCESS 
+        START_TYPE         : 3   DEMAND_START
+        ERROR_CONTROL      : 1   NORMAL
+        BINARY_PATH_NAME   : "C:\OGKLab\app\.venv\Scripts\python.exe" -I -X utf8 C:\OGK313\agent\service.py
+        LOAD_ORDER_GROUP   : 
+        TAG                : 0
+        DISPLAY_NAME       : OpenGuard Kids Agent
+        DEPENDENCIES       : 
+        SERVICE_START_NAME : LocalSystem
+[SC] QueryServiceConfig2 SUCCESS
+
+SERVICE_NAME: OpenGuardKidsAgent
+        RESET_PERIOD (in seconds)    : 86400
+        REBOOT_MESSAGE               : 
+        COMMAND_LINE                 : 
+        FAILURE_ACTIONS              : RESTART -- Delay = 5000 milliseconds.
+                                       RESTART -- Delay = 5000 milliseconds.
+                                       RESTART -- Delay = 30000 milliseconds.
+
+SCM trial 1 PID 1936 -> 3552 Running after 8.506 s
+SCM trial 2 PID 3552 -> 2692 Running after 7.125 s
+SCM trial 3 PID 2692 -> 4716 Running after 33.736 s

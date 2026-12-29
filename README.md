@@ -1,7 +1,8 @@
 # OpenGuard Kids
 
 > **Công cụ đồng hành cùng con, không phải phần mềm theo dõi lén.**  
-> Đồ án môn học — Xây dựng ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em trên Windows 10/11 (x64).
+> Đồ án môn học — Xây dựng ứng dụng hỗ trợ quản lý việc sử dụng máy tính của trẻ em trên Windows 10/11 (x64).  
+> **Mã nguồn (GitHub):** https://github.com/fourgirls-onegroup/OpenGuardKids
 
 OpenGuard Kids là hệ thống client–server phân tán hỗ trợ phụ huynh quản lý thời gian sử dụng máy tính và lọc ứng dụng/website an toàn cho trẻ em (6–11 tuổi) trên Windows 10/11 theo triết lý **minh bạch với trẻ (NT1–NT6)** và **tối thiểu dữ liệu (Nghị định 13/2023/NĐ-CP)**.
 
@@ -265,7 +266,7 @@ Kiểm chứng các kịch bản vượt rào M3:
 3. **DNS-over-TLS (DoT):** WFP chặn toàn bộ TCP/UDP cổng `853` (`Test-NetConnection 1.1.1.1 -Port 853` thất bại).
 4. **VPN / Proxy công cộng:** WFP chặn cổng tunnel VPN phổ biến (`51820`, `1194`, `500/4500`, `1723`, `1701`, `1080`, `9050/9150`); NetGuard chặn tiến trình VPN phổ biến (WARP, WireGuard, OpenVPN, ProtonVPN, Psiphon, Tor...) kèm giải thích NT4 và phát hiện/ngắt card mạng ảo VPN.
 5. **Truy cập trực tiếp bằng địa chỉ IP & Lọc theo đường dẫn HTTP:** HTTP/HTTPS Proxy (`127.0.0.1:8080`) chặn truy cập IP công khai trực tiếp (`http://93.184.216.34/`, `CONNECT 93.184.216.34:443`), lọc theo đường dẫn HTTP (`OGK_BLOCKED_PATHS`), kiểm tra thụ động TLS SNI (không MITM) và trả trang HTML 403 tiếng Việt (NT4 + Tổng đài 111).
-6. **Tắt Tray UI trong Task Manager:** Với `--tray-auto-restart` (mặc định bật khi chạy Windows Service), Agent ghi nhận `tray_hidden` và tự khởi chạy lại Tray minh bạch trong phiên người dùng; nếu thực sự không thể hiển thị biểu tượng quá 120s thì Agent tự dừng theo nguyên tắc F5 chống chạy lén.
+6. **Tắt Tray UI trong Task Manager:** Với `--tray-auto-restart` (mặc định bật khi chạy Windows Service), Agent ghi nhận `tray_hidden` và tự khởi chạy lại Tray minh bạch trong phiên người dùng; nếu thực sự không thể hiển thị biểu tượng quá 20s (`tray_missing_stop_sec`) thì Agent tự dừng theo nguyên tắc F5 chống chạy lén.
 7. **Safe Mode:** Khi Windows khởi động vào Safe Mode (`SM_CLEANBOOT != 0`), Agent phát hiện và báo `safe_mode_boot` lên Dashboard; tùy chọn đăng ký dịch vụ chạy trong *Safe Mode with Networking* bằng `python -m agent.win_dns safeboot-enable`.
 8. Khi bấm `Ctrl+C` dừng Agent debug, phiên WFP động (`FWPM_SESSION_FLAG_DYNAMIC`) tự hủy ngay trong nhân Windows, DNS về cấu hình gốc, System Proxy và chính sách DoH được khôi phục tự động.
 
@@ -339,8 +340,9 @@ OpenGuardKids/
 ├── agent/              # Agent Windows Service, DNS Proxy (dns_proxy/), Tray UI (tray/), ogk_common/, data/, examples/, scripts/
 ├── server/             # OGK-Server (FastAPI), migrate.py, seed.py, gen_keys.py, purge.py, requirements.txt
 ├── dashboard/          # Dashboard phụ huynh & màn hình minh bạch cho trẻ (index.html)
-├── tests/              # Bộ kiểm thử tự động (tests/server/, tests/agent/, tests/dns/)
+├── tests/              # Bộ kiểm thử tự động (tests/server/, tests/agent/, tests/dns/) và minh chứng (tests/ket-qua-chay/)
 ├── docs/               # BaoCao.docx, BaoCaoKyThuatMang.pdf, PRIVACY.md, THREATMODEL.md, AI_USAGE.md
+├── demo/               # Đường dẫn video demo YouTube (link_video_youtube.txt)
 ├── pytest.ini
 ├── requirements.txt
 └── README.md
@@ -348,6 +350,6 @@ OpenGuardKids/
 
 ## 9. Giới hạn kỹ thuật đã phân tích (M2 / M3)
 
-- **Lọc ở tầng DNS:** DNS Proxy lọc theo tên miền và tên miền con tại `127.0.0.1:53`, chưa triển khai proxy giải mã HTTPS (TLS MITM) hay driver nhân WFP.
+- **Lọc ở tầng DNS:** DNS Proxy lọc theo tên miền và tên miền con tại `127.0.0.1:53`, chưa triển khai proxy giải mã HTTPS (TLS MITM) hay driver nhân (kernel-mode); lớp lọc WFP hiện chạy ở user-mode qua `fwpuclnt.dll`.
 - **Trình duyệt bật DoH theo IP trực tiếp / VPN:** Ngoài việc chặn danh sách endpoint DoH và trả `NXDOMAIN` cho canary `use-application-dns.net`, triển khai thực tế khuyến nghị kết hợp chính sách trình duyệt (`DnsOverHttpsMode=off`).
 - **Phân quyền tài khoản Windows:** Các lớp bảo vệ NTFS ACL (`ProgramData`) và Windows Service (`LocalSystem`) giả định tài khoản của trẻ là Standard User (không thuộc nhóm `Administrators`, đúng yêu cầu F5).

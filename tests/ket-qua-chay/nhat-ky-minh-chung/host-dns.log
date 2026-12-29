@@ -1,0 +1,36 @@
+
+AddressFamily   : 2
+ServerAddresses : {127.0.0.1}
+
+AddressFamily   : 23
+ServerAddresses : {::1}
+
+
+LocalAddress OwningProcess
+------------ -------------
+::1                   5560
+127.0.0.1             5560
+0.0.0.0               2992
+
+
+  Id ProcessName
+  -- -----------
+5560 pythonservice
+2992 svchost
+
+server 127.0.0.1
+Server:  UnKnown
+Address:  127.0.0.1
+
+Name:    forcesafesearch.google.com
+Address:  216.239.38.120
+Aliases:  www.google.com
+
+server ::1
+Server:  UnKnown
+Address:  ::1
+
+Name:    forcesafesearch.google.com
+Address:  216.239.38.120
+Aliases:  www.google.com
+

@@ -1,0 +1,2 @@
+Windows loopback / 313d20b4db5792e9377434fc88535f7551a22be7 / original files checked before and after / WebSocket off / default 60 s / mid-cycle fetch enabled / 6 parallel workers / policy API to Tray status / three phases 0,5,15 s x 11
+passed=33/33 min=15.031 median=25.062 p95=30.125 max=30.157 mean=23.4052 exit=[0, 0, 0, 0, 0, 0]

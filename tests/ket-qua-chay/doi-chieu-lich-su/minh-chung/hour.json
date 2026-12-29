@@ -1,0 +1,10 @@
+{
+  "start_utc": "2026-12-14T12:55:46.909664+00:00",
+  "end_utc": "2026-12-14T13:55:46.910342+00:00",
+  "windows_wall_clock_elapsed_sec": 3600.000678,
+  "counter_sec": 3600,
+  "error_sec": -0.000678,
+  "limit_sec": 30,
+  "activity_signal": "controlled active input, not manual keyboard activity",
+  "pass": true
+}

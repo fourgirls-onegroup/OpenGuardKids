@@ -27,6 +27,7 @@ keys.ps1
 *.sqlite
 *.sqlite3
 *.log
+!tests/ket-qua-chay/**/*.log
 
 # IDE & OS
 .vscode/

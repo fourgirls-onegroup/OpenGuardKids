@@ -1,0 +1,2 @@
+app_stop: [('chrome.exe', 8), ('scratch.exe', 10)]
+PASS 10 simulated processes, 20 ticks, 8 background processes excluded

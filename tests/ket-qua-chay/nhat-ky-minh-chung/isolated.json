@@ -1,0 +1,260 @@
+{
+  "summary": {
+    "steps": 17,
+    "passed": 17,
+    "failed": 0
+  },
+  "environment": {
+    "python": "3.12.16",
+    "platform": "win32",
+    "dns_port": "ephemeral",
+    "management_server": "loopback mock",
+    "upstream_dns": "loopback fake (real UDP/TCP DNS)"
+  },
+  "steps": [
+    {
+      "step": "1",
+      "title": "Agent starts (DNS proxy + IPC + sync client)",
+      "status": "PASS",
+      "evidence": {
+        "dns_listen": [
+          "127.0.0.1",
+          50825
+        ],
+        "ipc_port": 50819,
+        "protocols": [
+          "tcp",
+          "udp"
+        ]
+      },
+      "seconds": 0.02
+    },
+    {
+      "step": "2",
+      "title": "Enrollment with the 8-character code",
+      "status": "PASS",
+      "evidence": {
+        "agent_id": "a44dcd20-8694-41ee-a3da-90e9bc4feed9",
+        "device_name": "e2e-device",
+        "token_at_rest": "ogkp1$dpapi$AQAAANCMnd...",
+        "token_plaintext_in_db": false
+      },
+      "seconds": 0.08
+    },
+    {
+      "step": "3",
+      "title": "Heartbeat is sent",
+      "status": "PASS",
+      "evidence": {
+        "heartbeats_received": 2,
+        "last": {
+          "status": "online",
+          "policy_version": 0,
+          "tray_visible": true
+        },
+        "simulation_interval_s": 1,
+        "production_default_s": 60
+      },
+      "seconds": 1.02
+    },
+    {
+      "step": "4",
+      "title": "Agent receives a new policy from the server",
+      "status": "PASS",
+      "evidence": {
+        "policy_fetches": 1,
+        "agent_policy_version": "1",
+        "sqlite_policy_version": "1"
+      },
+      "seconds": 1.05
+    },
+    {
+      "step": "5",
+      "title": "DNS Proxy applies the new policy",
+      "status": "PASS",
+      "evidence": {
+        "ipc_policy_version": "1",
+        "blocked_domains": [
+          "blocked.sim.test"
+        ],
+        "heartbeat_policy_version": 1
+      },
+      "seconds": 0.95
+    },
+    {
+      "step": "6",
+      "title": "Blocked domain -> NXDOMAIN (UDP and TCP) and an event is delivered online",
+      "status": "PASS",
+      "evidence": {
+        "udp_rcode": "NXDOMAIN",
+        "tcp_rcode": "NXDOMAIN",
+        "upstream_was_asked": false,
+        "events_at_server": 2,
+        "event_subject": "sim.test",
+        "event_has_full_hostname": false,
+        "policy_id": 1
+      },
+      "seconds": 1.05
+    },
+    {
+      "step": "7",
+      "title": "Allowed domain -> answered from upstream (UDP and TCP), cached in SQLite",
+      "status": "PASS",
+      "evidence": {
+        "answer": "192.0.2.20",
+        "dns_cache_rows": 2,
+        "upstream_queries_for_name": 1,
+        "served_from_cache_after": true,
+        "no_event_for_allowed_domain": true
+      },
+      "seconds": 0.02
+    },
+    {
+      "step": "8",
+      "title": "SafeSearch: www.google.com -> CNAME + address",
+      "status": "PASS",
+      "evidence": {
+        "www.google.com": [
+          [
+            "CNAME",
+            "forcesafesearch.google.com"
+          ],
+          [
+            "A",
+            "216.239.38.120"
+          ]
+        ],
+        "www.google.com.vn": "CNAME forcesafesearch.google.com"
+      },
+      "seconds": 0.02
+    },
+    {
+      "step": "9",
+      "title": "Agent loses the network (server goes offline)",
+      "status": "PASS",
+      "evidence": {
+        "http_port_refused": true,
+        "ws_port_refused": true,
+        "agent_websocket_connected": false
+      },
+      "seconds": 1.48
+    },
+    {
+      "step": "10",
+      "title": "Events are queued in SQLite while offline; DNS keeps filtering",
+      "status": "PASS",
+      "evidence": {
+        "pending_in_sqlite": 6,
+        "event_types": {
+          "unlock_request": 1,
+          "blocked_domain": 5
+        },
+        "server_received_meanwhile": 0,
+        "agent_consecutive_failures": 1
+      },
+      "seconds": 6.3
+    },
+    {
+      "step": "11",
+      "title": "Agent reconnects (heartbeat resumes, WebSocket re-established)",
+      "status": "PASS",
+      "evidence": {
+        "websocket_reconnected": true,
+        "heartbeats_after_reconnect": 8,
+        "agent_consecutive_failures": 0
+      },
+      "seconds": 3.33
+    },
+    {
+      "step": "12",
+      "title": "Queued events are synced exactly once (even with a lost acknowledgement)",
+      "status": "PASS",
+      "evidence": {
+        "unique_events_at_server": 8,
+        "expected": 8,
+        "resent_after_lost_ack": 6,
+        "duplicates_stored_by_server": 0,
+        "pending_in_sqlite": 0,
+        "unlock_request_subject": "school.edu.vn"
+      },
+      "seconds": 0.02
+    },
+    {
+      "step": "13",
+      "title": "Server sends a signed clear-cache command",
+      "status": "PASS",
+      "evidence": {
+        "command_id": "e2e-wipe-1",
+        "type": "wipe_cache",
+        "signed": true,
+        "dns_cache_rows_before": 3
+      },
+      "seconds": 0.0
+    },
+    {
+      "step": "14",
+      "title": "Agent executes the command and returns the result",
+      "status": "PASS",
+      "evidence": {
+        "result_at_server": {
+          "success": true,
+          "deleted": 3
+        },
+        "dns_cache_rows_after": 0,
+        "local_command_record": {
+          "success": true
+        },
+        "next_query_went_upstream": true
+      },
+      "seconds": 0.06
+    },
+    {
+      "step": "15",
+      "title": "IPC authentication and permission scopes",
+      "status": "PASS",
+      "evidence": {
+        "no_token": 401,
+        "wrong_token": 401,
+        "tray_status": {
+          "agent_enrolled": true,
+          "ws_connected": true,
+          "dns_running": true,
+          "policy_version": "1",
+          "pending_events": 0
+        },
+        "tray_clear_cache": 403,
+        "admin_clear_cache": 200,
+        "heartbeat_tray_visible_after_tray_poll": true
+      },
+      "seconds": 0.02
+    },
+    {
+      "step": "16",
+      "title": "DoH canary + self-check",
+      "status": "PASS",
+      "evidence": {
+        "canary_nxdomain": true,
+        "doh_endpoint_nxdomain": true,
+        "firefox_canary_nxdomain": true,
+        "selfcheck_when_dns_goes_through_proxy": true,
+        "selfcheck_when_dns_bypasses_proxy": false,
+        "encrypted_doh_traffic_enforcement": false
+      },
+      "seconds": 0.11
+    },
+    {
+      "step": "17",
+      "title": "Service restart: state recovered, no re-enrollment, no duplicate events",
+      "status": "PASS",
+      "evidence": {
+        "blocked_immediately_after_restart": true,
+        "policy_version_after_restart": "1",
+        "re_enrolled": false,
+        "event_queued_before_restart_delivered": true,
+        "events_resent_after_restart": 0,
+        "unique_events_at_server": 13
+      },
+      "seconds": 1.2
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+09 HTTPS DNS test, local mock only: HTTP 200 rcode 0 A 127.0.0.1
+10 TLS DNS test, local mock only: TLSv1.3 rcode 0 A 127.0.0.1

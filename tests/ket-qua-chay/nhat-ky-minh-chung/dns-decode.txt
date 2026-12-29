@@ -1,0 +1,33 @@
+TShark (Wireshark) 4.6.10 (v4.6.10-0-geac916f07299).
+> tshark -r dns-test.pcap
+1   0.000000              →              DNS 38 Standard query 0x4f47 A bad.test
+    2   0.001083              →              DNS 38 Standard query response 0x4f47 No such name A bad.test
+
+Frame 2: Packet, 38 bytes on wire (304 bits), 38 bytes captured (304 bits)
+EXPORTED_PDU
+Domain Name System (response)
+    Transaction ID: 0x4f47
+    Flags: 0x8583 Standard query response, No such name
+        1... .... .... .... = Response: Message is a response
+        .000 0... .... .... = Opcode: Standard query (0)
+        .... .1.. .... .... = Authoritative: Server is an authority for domain
+        .... ..0. .... .... = Truncated: Message is not truncated
+        .... ...1 .... .... = Recursion desired: Do query recursively
+        .... .... 1... .... = Recursion available: Server can do recursive queries
+        .... .... .0.. .... = Z: reserved (0)
+        .... .... ..0. .... = Answer authenticated: Answer/authority portion was not authenticated by the server
+        .... .... ...0 .... = Non-authenticated data: Unacceptable
+        .... .... .... 0011 = Reply code: No such name (3)
+    Questions: 1
+    Answer RRs: 0
+    Authority RRs: 0
+    Additional RRs: 0
+    Queries
+        bad.test: type A, class IN
+            Name: bad.test
+            [Name Length: 8]
+            [Label Count: 2]
+            Type: A (1) (Host Address)
+            Class: IN (0x0001)
+    [Request In: 1]
+    [Time: 1.083000 milliseconds]

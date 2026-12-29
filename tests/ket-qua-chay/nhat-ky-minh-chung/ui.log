@@ -1,0 +1,17 @@
+C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\outputs\ha771/ui.py:31: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+  ws.send(json.dumps(dict(id=seq,method=method,params=kwargs)))
+me 401
+PASS login form
+PASS empty fields
+PASS minimum length
+register 201
+login 200
+me 200
+PASS registration + automatic login, empty profile
+logout 204
+PASS logout
+login 401
+PASS invalid password
+login 200
+me 200
+PASS login again

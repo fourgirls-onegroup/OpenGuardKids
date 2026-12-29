@@ -1,0 +1,139 @@
+7420f27 | HTTP loopback, WebSocket OFF, heartbeat 60 s
+save_phase=0s | PUT round trip=0.0630s | version visible=60.1250s | policy effective since PUT start=60.2190s | since response=60.1560s
+save_phase=5s | PUT round trip=0.0160s | version visible=55.0780s | policy effective since PUT start=55.1100s | since response=55.0940s
+save_phase=15s | PUT round trip=0.0470s | version visible=45.0780s | policy effective since PUT start=45.1250s | since response=45.0780s
+.
+================================== FAILURES ===================================
+____________________ test_policy_latency_at_save_phase[0] _____________________
+work\ha742\tests\server\test_measure15.py:32: in test_policy_latency_at_save_phase
+    assert end_to_end <= 60, "Observed lock-policy quota propagation exceeded the assignment threshold"
+E   AssertionError: Observed lock-policy quota propagation exceeded the assignment threshold
+E   assert 60.21900000004098 <= 60
+=========================== short test summary info ===========================
+FAILED work\ha742\tests\server\test_measure15.py::test_policy_latency_at_save_phase[0]
+1 failed, 2 passed, 3 warnings in 184.58s (0:03:04)
+
+7420f27 | 2 local agents, HTTP clients closed, manual reconnect
+offline DNS/queue (1, 2) (1, 2)
+delete {'events_deleted': 0, 'requests_deleted': 0, 'devices_notified': [{'device_id': '[redacted]', 'pushed': False}, {'device_id': '[redacted]', 'pushed': False}]} (['pending', 'pending'], 0)
+resume 1 0.125 (0, 0) (1, 2) (['acked', 'pending'], 0)
+resume 2 0.063 (0, 0) (0, 0) (['acked', 'acked'], 0)
+.
+1 passed, 2 warnings in 7.62s
+
+7420f27 | Hyper-V, unpaired Windows service
+2026-12-15T02:59:17 VM Off
+2026-12-15T03:00:30 [SC] ChangeServiceConfig2 SUCCESS
+old=2592 new=2932 state=Running elapsed_s=5.8775234
+after3s=Running
+[SC] DeleteService SUCCESS
+
+2026-12-15T03:00:33 Guest shut down
+
+e771ca0 | focus unchanged (first desktop run; switching failed)
+initial foreground available True
+initial foreground available True
+10 test processes alive 10
+t=00s foreground python.exe test processes 10
+t=01s foreground python.exe test processes 10
+t=02s foreground python.exe test processes 10
+t=03s foreground python.exe test processes 10
+t=04s foreground python.exe test processes 10
+t=05s foreground python.exe test processes 10
+t=06s foreground python.exe test processes 10
+t=07s foreground python.exe test processes 10
+t=08s foreground python.exe test processes 10
+t=09s foreground python.exe test processes 10
+t=10s foreground python.exe test processes 10
+t=11s foreground python.exe test processes 10
+t=12s foreground python.exe test processes 10
+t=13s foreground python.exe test processes 10
+t=14s foreground python.exe test processes 10
+t=15s foreground python.exe test processes 10
+t=16s foreground python.exe test processes 10
+t=17s foreground python.exe test processes 10
+t=18s foreground python.exe test processes 10
+t=19s foreground python.exe test processes 10
+t=20s foreground python.exe test processes 10
+elapsed 20.015
+expected from foreground samples 20
+app_stop [('python.exe', 20)] total 20
+
+
+e771ca0 | focus changed after minimize
+initial foreground available True
+initial foreground available True
+10 test processes alive 10
+t=00s foreground python.exe test processes 10
+t=01s foreground python.exe test processes 10
+t=02s foreground python.exe test processes 10
+t=03s foreground python.exe test processes 10
+t=04s foreground python.exe test processes 10
+t=05s foreground python.exe test processes 10
+t=06s foreground python.exe test processes 10
+t=07s foreground python.exe test processes 10
+t=08s foreground python.exe test processes 10
+t=09s foreground python.exe test processes 10
+t=10s foreground python.exe test processes 10
+t=11s foreground pythonw.exe test processes 10
+t=12s foreground pythonw.exe test processes 10
+t=13s foreground pythonw.exe test processes 10
+t=14s foreground pythonw.exe test processes 10
+t=15s foreground pythonw.exe test processes 10
+t=16s foreground pythonw.exe test processes 10
+t=17s foreground pythonw.exe test processes 10
+t=18s foreground pythonw.exe test processes 10
+t=19s foreground pythonw.exe test processes 10
+t=20s foreground pythonw.exe test processes 10
+elapsed 20.017
+expected from foreground samples 20
+app_stop [('python.exe', 10), ('pythonw.exe', 10)] total 20
+PASS foreground only - no double counting
+
+7420f27 | Guest WTS
+{
+  "scope": "real local HTTP and WebSocket and Windows Terminal Services, dedicated Hyper-V guest",
+  "session_before": 0,
+  "session_after": 4,
+  "heartbeat_seconds": 60,
+  "command": "lock",
+  "elapsed_post_roundtrip_seconds": 0.31549,
+  "elapsed_from_post_start_to_disconnect_seconds": 1.29819,
+  "manual_lock_cleared": true,
+  "unlock_observation_sec": 0.62455,
+  "wts_after_unlock": 4,
+  "wts_at_5s": 4,
+  "ws_up": true,
+  "lock_result": "pass",
+  "result": "no_session_reconnect"
+}
+
+742 | 2026-12-14T19:53:03.561333+00:00 START Windows 3600s elapsed; activity held true in test
+2026-12-14T19:58:03.561945+00:00 elapsed=300.001s counted=300s
+2026-12-14T20:03:03.561992+00:00 elapsed=600.001s counted=600s
+2026-12-14T20:08:03.562362+00:00 elapsed=900.001s counted=900s
+2026-12-14T20:13:03.679498+00:00 elapsed=1200.119s counted=1200s
+2026-12-14T20:18:03.561903+00:00 elapsed=1500.001s counted=1500s
+2026-12-14T20:23:03.574849+00:00 elapsed=1800.014s counted=1800s
+2026-12-14T20:28:03.561712+00:00 elapsed=2100.001s counted=2100s
+2026-12-14T20:33:03.561611+00:00 elapsed=2400.000s counted=2400s
+2026-12-14T20:38:03.561605+00:00 elapsed=2700.000s counted=2700s
+2026-12-14T20:43:03.561861+00:00 elapsed=3000.001s counted=3000s
+2026-12-14T20:48:03.561522+00:00 elapsed=3300.000s counted=3300s
+2026-12-14T20:53:03.561661+00:00 elapsed=3600.000s counted=3600s
+{"start_utc": "2026-12-14T19:53:03.561333+00:00", "end_utc": "2026-12-14T20:53:03.561661+00:00", "windows_wall_clock_elapsed_sec": 3600.000328, "counter_sec": 3600, "error_sec": -0.000328, "limit_sec": 30, "activity_signal": "controlled active input, not manual keyboard activity", "pass": true}
+
+771 | 2026-12-14T19:53:03.569559+00:00 START Windows 3600s elapsed; activity held true in test
+2026-12-14T19:58:03.569829+00:00 elapsed=300.000s counted=300s
+2026-12-14T20:03:03.570181+00:00 elapsed=600.001s counted=600s
+2026-12-14T20:08:03.569835+00:00 elapsed=900.000s counted=900s
+2026-12-14T20:13:03.679498+00:00 elapsed=1200.111s counted=1200s
+2026-12-14T20:18:03.570115+00:00 elapsed=1500.001s counted=1500s
+2026-12-14T20:23:03.583932+00:00 elapsed=1800.015s counted=1800s
+2026-12-14T20:28:03.569820+00:00 elapsed=2100.000s counted=2100s
+2026-12-14T20:33:03.569723+00:00 elapsed=2400.000s counted=2400s
+2026-12-14T20:38:03.570293+00:00 elapsed=2700.001s counted=2700s
+2026-12-14T20:43:03.569922+00:00 elapsed=3000.000s counted=3000s
+2026-12-14T20:48:03.569847+00:00 elapsed=3300.000s counted=3300s
+2026-12-14T20:53:03.570190+00:00 elapsed=3600.001s counted=3600s
+{"start_utc": "2026-12-14T19:53:03.569559+00:00", "end_utc": "2026-12-14T20:53:03.570190+00:00", "windows_wall_clock_elapsed_sec": 3600.000631, "counter_sec": 3600, "error_sec": -0.000631, "limit_sec": 30, "activity_signal": "controlled active input, not manual keyboard activity", "pass": true}

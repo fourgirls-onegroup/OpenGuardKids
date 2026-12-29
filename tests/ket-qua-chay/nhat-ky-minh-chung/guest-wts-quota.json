@@ -1,0 +1,14 @@
+{
+  "environment": "dedicated Hyper-V Windows guest",
+  "session_id": 1,
+  "scenario": "quota",
+  "username": "OGKRetest",
+  "state_before": 0,
+  "activity_signal": "controlled continuous activity",
+  "counted_seconds": 180,
+  "elapsed_to_quota_sec": 180.00062,
+  "policy_verdict": "quota_exceeded",
+  "state_after": 4,
+  "elapsed_to_disconnect_sec": 0.50908,
+  "result": "pass"
+}

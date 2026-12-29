@@ -1,0 +1,16 @@
+{
+  "os": "isolated Hyper-V Windows guest",
+  "input_activity": "controlled",
+  "wall_clock_change_seconds": -10799.999708,
+  "used_before_sec": 1,
+  "used_after_sec": 2,
+  "anomalies": [
+    {
+      "kind": "wall_back",
+      "delta_sec": -10800,
+      "at_utc": "2026-12-14T12:57:29.852888+00:00"
+    }
+  ],
+  "restored_wall_clock_utc": "2026-12-14T12:57:29.852000+00:00",
+  "pass": true
+}

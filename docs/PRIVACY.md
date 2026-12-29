@@ -1,6 +1,6 @@
 # Chính sách Quyền riêng tư & Tối thiểu Dữ liệu — OpenGuard Kids
 
-> Tài liệu này đáp ứng **Nguyên tắc NT2 (Tối thiểu dữ liệu)**, **Yêu cầu F3 (Bắt buộc)** và phù hợp với **Nghị định 13/2023/NĐ-CP** về bảo vệ dữ liệu cá nhân tại Việt Nam cũng như **Luật Trẻ em 2016**.
+> Tài liệu này đáp ứng **Nguyên tắc NT2 (Tối thiểu dữ liệu)**, **Yêu cầu F3 (Bắt buộc)** và phù hợp với **Luật Trẻ em 2016**, **Nghị định 56/2017/NĐ-CP** cùng khung pháp lý bảo vệ dữ liệu cá nhân tại Việt Nam (**Luật Bảo vệ dữ liệu cá nhân 91/2025/QH15** và **Nghị định 356/2025/NĐ-CP** có hiệu lực từ 01/01/2026, thay thế **Nghị định 13/2023/NĐ-CP** được đề bài viện dẫn).
 
 ---
 
@@ -44,7 +44,7 @@ OpenGuard Kids được thiết kế theo triết lý *"Công cụ đồng hành
 
 ## 3. Quyền của phụ huynh & trẻ đối với dữ liệu
 
-1. **Sự đồng ý của cha mẹ (Điều 20, Nghị định 13/2023/NĐ-CP):** Chỉ có hiệu lực khi phụ huynh chủ động tạo mã ghép đôi 8 ký tự (sống 10 phút) trên Dashboard và nhập vào bước cài đặt máy trẻ.
+1. **Sự đồng ý của cha mẹ / người đại diện hợp pháp (Luật 91/2025/QH15 & Nghị định 356/2025/NĐ-CP; trước đây là Điều 20 Nghị định 13/2023/NĐ-CP):** Chỉ có hiệu lực khi phụ huynh chủ động tạo mã ghép đôi 8 ký tự (sống 10 phút) trên Dashboard và nhập vào bước cài đặt máy trẻ. *(Lưu ý giới hạn đã nêu tại Chương 3 và Mục 4.5 của `docs/BaoCao.docx`: quy trình ghi nhận đồng ý riêng của trẻ từ đủ 7 tuổi và xác minh tuổi cần bổ sung trước khi triển khai ngoài phạm vi đồ án.)*
 2. **Tự động hủy dữ liệu sau 90 ngày:** Tác vụ nền `server/app/services/retention.py` (`purge_old`) định kỳ xóa các `daily_usage`, `event`, `child_request`, `command` quá 90 ngày cùng các `session`, `pairing_code`, `refresh_token` đã hết hạn.
 3. **Nút "Xóa toàn bộ dữ liệu của con tôi":** Khi phụ huynh xác nhận bằng mật khẩu (`POST /children/{child_id}/data/delete`), hệ thống xóa ngay toàn bộ dữ liệu hoạt động và yêu cầu của bé trên Server, đồng thời gửi lệnh `wipe_cache` qua WebSocket (và heartbeat nếu máy đang tắt) để xóa hàng đợi trong `activity.sqlite3`, `requests.json`, `ViewCache`, `last_block` và bảng `dns_cache` trên máy trẻ.
 

@@ -1,0 +1,28 @@
+........................................................................ [ 11%]
+........................................................................ [ 23%]
+....................................................................s... [ 34%]
+........................................................................ [ 46%]
+........................................................................ [ 57%]
+......................................s................................. [ 69%]
+.............................sssss...................................... [ 80%]
+........................................................................ [ 92%]
+..................................................                       [100%]
+============================== warnings summary ===============================
+..\..\..\..\..\..\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\admin\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/server/test_e2e_flow.py::test_t2_urgent_commands_within_5s_via_websocket
+  C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\work\retest-9397919\agent\integration.py:95: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+    raw = self._ws.recv(timeout=timeout) if timeout is not None else self._ws.recv()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+SKIPPED [1] tests\dns\test_cli.py:53: pywin32 is installed: the real wrapper is active (exercise it on Windows, see README)
+SKIPPED [1] tests\dns\test_local_sqlite_cache_queue.py:351: POSIX permission bits
+SKIPPED [1] tests\dns\test_service_process.py:95: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:109: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:119: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:127: uses POSIX signals; on Windows use the Windows Service tests
+SKIPPED [1] tests\dns\test_service_process.py:148: uses POSIX signals; on Windows use the Windows Service tests
+619 passed, 7 skipped, 2 warnings in 183.21s (0:03:03)

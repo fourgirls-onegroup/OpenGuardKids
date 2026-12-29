@@ -1,0 +1,43 @@
+1 3 0.12258060002932325
+2 4 0.10045339999487624
+3 5 0.11067130003357306
+4 6 0.10858219995861873
+5 7 0.09902790002524853
+6 8 0.12091850000433624
+7 9 0.10369850002462044
+8 10 0.11103610001737252
+9 11 0.09580949996598065
+10 12 0.10169400001177564
+11 13 0.1178076000069268
+12 14 0.09966219996567816
+13 15 0.12096420000307262
+14 16 0.1131359999999404
+15 17 0.10055580001790076
+16 18 0.10470969998277724
+17 19 0.10519080003723502
+18 20 0.10077439999440685
+19 21 0.11865150002995506
+20 22 0.10088350001024082
+21 23 0.11909799999557436
+22 24 0.09846750000724569
+23 25 0.10220939997816458
+24 26 0.0978639000095427
+25 27 0.09594850003486499
+26 28 0.10306589998072013
+27 29 0.11349260003771633
+28 30 0.10473040002398193
+29 31 0.1134829000220634
+30 32 0.09870269999373704
+median,p95,max 0.10420410000369884 0.12096420000307262 0.12258060002932325
+.
+============================== warnings summary ===============================
+..\..\..\..\..\..\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\admin\AppData\Local\OpenGuardKidsTrial-20261210135449\venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+tests/server/sample742.py::test_samples
+  C:\Users\admin\Documents\Codex\2026-12-14\th-c-hi-n-l-i\work\ha742\agent\integration.py:95: DeprecationWarning: connect() must be used as a context manager: with connect(...) as websocket: ...; alternatively, use websocket = connect(..., legacy=True) to connect directly
+    raw = self._ws.recv(timeout=timeout) if timeout is not None else self._ws.recv()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 2 warnings in 4.76s
